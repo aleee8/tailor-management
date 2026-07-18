@@ -4,11 +4,13 @@ import {
   useListOrders, 
   useUpdateOrderStatus, 
   useCreateOrder,
+  useCreateCustomer,
   useListCustomers,
   useListWorkers,
   OrderStatus,
   Order
 } from "@workspace/api-client-react";
+import { getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
@@ -49,7 +51,8 @@ import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspac
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", "أسود", "رمادي", "بنفسجي", "بيج", "بني", "برتقالي", "وردي"];
 
 type NewOrderForm = {
-  customerId: string;
+  customerQuery: string;      // what user typed
+  customerId: string;         // matched existing id, or "" for new
   workerId: string;
   piecesCount: string;
   bagColor: string;
@@ -60,6 +63,7 @@ type NewOrderForm = {
 };
 
 const emptyForm: NewOrderForm = {
+  customerQuery: "",
   customerId: "",
   workerId: "",
   piecesCount: "",
@@ -77,6 +81,7 @@ export default function Orders() {
   const [orderToPrint, setOrderToPrint] = useState<Order | null>(null); // unused after refactor, kept for type ref
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [form, setForm] = useState<NewOrderForm>(emptyForm);
+  const [customerDropOpen, setCustomerDropOpen] = useState(false);
 
   const queryClient = useQueryClient();
 
@@ -94,6 +99,15 @@ export default function Orders() {
   const { data: workers } = useListWorkers();
   const updateStatus = useUpdateOrderStatus();
   const createOrder = useCreateOrder();
+  const createCustomer = useCreateCustomer();
+
+  // Filtered customer list for combobox
+  const filteredCustomers = (customers ?? []).filter(c =>
+    form.customerQuery ? c.name.includes(form.customerQuery) : true
+  );
+  const isNewCustomer =
+    form.customerQuery.trim().length > 0 &&
+    !customers?.some(c => c.name === form.customerQuery.trim());
 
   const handleStatusChange = (orderId: number, newStatus: OrderStatus) => {
     updateStatus.mutate(
@@ -120,27 +134,15 @@ export default function Orders() {
     setShowNewOrder(true);
   };
 
-  const handleSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-
+  const doCreateOrder = (customerId?: number) => {
     const piecesCount = parseInt(form.piecesCount);
     const price = parseFloat(form.price);
-
-    if (!piecesCount || piecesCount < 1) {
-      toast.error("يرجى إدخال عدد القطع");
-      return;
-    }
-    if (!price || price < 0) {
-      toast.error("يرجى إدخال السعر");
-      return;
-    }
-
     createOrder.mutate(
       {
         data: {
           piecesCount,
           price,
-          customerId: form.customerId ? parseInt(form.customerId) : undefined,
+          customerId: customerId ?? (form.customerId ? parseInt(form.customerId) : undefined),
           workerId: form.workerId ? parseInt(form.workerId) : undefined,
           bagColor: form.bagColor || undefined,
           deliveryDate: form.deliveryDate || undefined,
@@ -160,6 +162,40 @@ export default function Orders() {
         }
       }
     );
+  };
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+
+    const piecesCount = parseInt(form.piecesCount);
+    const price = parseFloat(form.price);
+
+    if (!piecesCount || piecesCount < 1) {
+      toast.error("يرجى إدخال عدد القطع");
+      return;
+    }
+    if (!price || price < 0) {
+      toast.error("يرجى إدخال السعر");
+      return;
+    }
+
+    // New customer: create them first, then create the order
+    if (isNewCustomer) {
+      createCustomer.mutate(
+        { data: { name: form.customerQuery.trim() } },
+        {
+          onSuccess: (customer) => {
+            toast.success(`تمت إضافة الزبون "${customer.name}"`);
+            queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+            doCreateOrder(customer.id);
+          },
+          onError: () => toast.error("حدث خطأ أثناء إضافة الزبون"),
+        }
+      );
+      return;
+    }
+
+    doCreateOrder();
   };
 
   return (
@@ -338,19 +374,69 @@ export default function Orders() {
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-4">
-            {/* Customer */}
+            {/* Customer combobox */}
             <div className="space-y-1.5">
               <Label>الزبون</Label>
-              <Select value={form.customerId} onValueChange={(v) => setForm(f => ({ ...f, customerId: v }))}>
-                <SelectTrigger>
-                  <SelectValue placeholder="اختر الزبون..." />
-                </SelectTrigger>
-                <SelectContent>
-                  {customers?.map(c => (
-                    <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="relative">
+                <Input
+                  placeholder="ابحث أو اكتب اسم زبون جديد..."
+                  value={form.customerQuery}
+                  autoComplete="off"
+                  onFocus={() => setCustomerDropOpen(true)}
+                  onBlur={() => setTimeout(() => setCustomerDropOpen(false), 150)}
+                  onChange={e => setForm(f => ({
+                    ...f,
+                    customerQuery: e.target.value,
+                    customerId: "",   // clear previous selection when typing
+                  }))}
+                />
+                {/* Selected badge */}
+                {form.customerId && (
+                  <span className="absolute left-2 top-1/2 -translate-y-1/2 text-xs bg-primary/10 text-primary px-2 py-0.5 rounded-full">
+                    ✓
+                  </span>
+                )}
+                {/* Dropdown */}
+                {customerDropOpen && (
+                  <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-md max-h-52 overflow-y-auto">
+                    {filteredCustomers.length === 0 && !isNewCustomer && (
+                      <div className="px-3 py-2 text-sm text-muted-foreground">لا توجد نتائج</div>
+                    )}
+                    {filteredCustomers.map(c => (
+                      <button
+                        key={c.id}
+                        type="button"
+                        className="w-full text-right px-3 py-2 text-sm hover:bg-muted transition-colors"
+                        onMouseDown={() => {
+                          setForm(f => ({ ...f, customerId: String(c.id), customerQuery: c.name }));
+                          setCustomerDropOpen(false);
+                        }}
+                      >
+                        {c.name}
+                      </button>
+                    ))}
+                    {isNewCustomer && (
+                      <button
+                        type="button"
+                        className="w-full text-right px-3 py-2 text-sm text-primary font-medium hover:bg-primary/10 transition-colors border-t flex items-center gap-2"
+                        onMouseDown={() => {
+                          // Keep customerQuery, leave customerId="" → submit will create new
+                          setCustomerDropOpen(false);
+                        }}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        إضافة "{form.customerQuery.trim()}" كزبون جديد
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {isNewCustomer && !customerDropOpen && (
+                <p className="text-xs text-primary flex items-center gap-1">
+                  <Plus className="w-3 h-3" />
+                  سيتم إضافة "{form.customerQuery.trim()}" كزبون جديد عند الحفظ
+                </p>
+              )}
             </div>
 
             {/* Worker */}
