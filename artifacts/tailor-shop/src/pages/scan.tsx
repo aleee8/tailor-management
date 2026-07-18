@@ -1,0 +1,240 @@
+import React, { useRef, useEffect } from "react";
+import { useScanOrderBarcode, OrderStatus } from "@workspace/api-client-react";
+import { Card, CardContent } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { ScanLine, Search, AlertCircle, Package, User, Clock, Scissors, Coins } from "lucide-react";
+import { Badge } from "@/components/ui/badge";
+import { Button } from "@/components/ui/button";
+import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
+import { formatCurrency, formatDate } from "@/lib/utils";
+import { motion, AnimatePresence } from "framer-motion";
+import { useQueryClient } from "@tanstack/react-query";
+import { useUpdateOrderStatus } from "@workspace/api-client-react";
+import { toast } from "sonner";
+import { getGetDashboardSummaryQueryKey, getListOrdersQueryKey } from "@workspace/api-client-react";
+
+export default function ScanBarcode() {
+  const [barcode, setBarcode] = React.useState("");
+  const [scanQuery, setScanQuery] = React.useState("");
+  const inputRef = useRef<HTMLInputElement>(null);
+  const queryClient = useQueryClient();
+
+  const { data: order, isLoading, error, isError } = useScanOrderBarcode(scanQuery, {
+    query: {
+      enabled: scanQuery.length > 0,
+      retry: false,
+    } as any
+  });
+
+  const updateStatus = useUpdateOrderStatus();
+
+  // Focus input on mount and on any click outside
+  useEffect(() => {
+    inputRef.current?.focus();
+    const handleGlobalClick = (e: MouseEvent) => {
+      // Don't steal focus if clicking on buttons
+      if ((e.target as HTMLElement).closest('button')) return;
+      inputRef.current?.focus();
+    };
+    document.addEventListener('click', handleGlobalClick);
+    return () => document.removeEventListener('click', handleGlobalClick);
+  }, []);
+
+  const handleSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (barcode.trim()) {
+      setScanQuery(barcode.trim());
+      setBarcode("");
+    }
+  };
+
+  const handleStatusChange = (orderId: number, newStatus: OrderStatus) => {
+    updateStatus.mutate(
+      { id: orderId, data: { status: newStatus } },
+      {
+        onSuccess: () => {
+          toast.success("تم تحديث حالة الطلبية بنجاح");
+          // Re-fetch the scanned order to update UI
+          queryClient.invalidateQueries({ queryKey: ["/api/orders/scan", scanQuery] });
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        },
+        onError: () => {
+          toast.error("حدث خطأ أثناء تحديث حالة الطلبية");
+        }
+      }
+    );
+  };
+
+  return (
+    <div className="max-w-3xl mx-auto space-y-8 py-8">
+      <div className="text-center space-y-2">
+        <div className="bg-primary/10 text-primary w-20 h-20 rounded-full flex items-center justify-center mx-auto mb-6">
+          <ScanLine className="w-10 h-10" />
+        </div>
+        <h1 className="text-3xl font-bold tracking-tight">مسح الباركود</h1>
+        <p className="text-muted-foreground">امسح الباركود أو أدخل رقم الطلبية يدوياً</p>
+      </div>
+
+      <Card className="border-2 border-primary/20 shadow-lg relative overflow-hidden">
+        <div className="absolute top-0 left-0 w-full h-1 bg-gradient-to-r from-primary/0 via-primary to-primary/0" />
+        <CardContent className="p-6 sm:p-8">
+          <form onSubmit={handleSubmit} className="relative">
+            <Search className="absolute right-4 top-1/2 -translate-y-1/2 w-6 h-6 text-muted-foreground" />
+            <Input
+              ref={inputRef}
+              value={barcode}
+              onChange={(e) => setBarcode(e.target.value)}
+              placeholder="اكتب أو امسح الباركود هنا..."
+              className="text-center text-2xl h-16 bg-muted/50 font-mono tracking-widest px-14"
+              autoComplete="off"
+              autoFocus
+            />
+            {barcode && (
+              <Button 
+                type="submit" 
+                size="sm" 
+                className="absolute left-3 top-1/2 -translate-y-1/2 h-10"
+              >
+                بحث
+              </Button>
+            )}
+          </form>
+        </CardContent>
+      </Card>
+
+      <AnimatePresence mode="wait">
+        {isLoading && scanQuery && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+            className="flex flex-col items-center justify-center py-12 space-y-4"
+          >
+            <div className="w-12 h-12 border-4 border-primary border-t-transparent rounded-full animate-spin" />
+            <p className="text-muted-foreground animate-pulse">جاري البحث عن الطلبية {scanQuery}...</p>
+          </motion.div>
+        )}
+
+        {isError && scanQuery && !isLoading && (
+          <motion.div
+            initial={{ opacity: 0, y: 20 }}
+            animate={{ opacity: 1, y: 0 }}
+            exit={{ opacity: 0, y: -20 }}
+          >
+            <Card className="border-destructive bg-destructive/5">
+              <CardContent className="flex flex-col items-center justify-center py-12 space-y-4 text-center">
+                <AlertCircle className="w-16 h-16 text-destructive" />
+                <h3 className="text-xl font-bold text-destructive">طلبية غير موجودة</h3>
+                <p className="text-destructive/80">لم نتمكن من العثور على طلبية برقم: <span className="font-mono font-bold bg-destructive/10 px-2 py-1 rounded">{scanQuery}</span></p>
+                <Button variant="outline" onClick={() => setScanQuery("")} className="mt-4">
+                  مسح وبحث جديد
+                </Button>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+
+        {order && !isLoading && !isError && (
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            exit={{ opacity: 0, scale: 0.95 }}
+            className="space-y-6"
+          >
+            <Card className="overflow-hidden border-primary/20 shadow-md">
+              <div className="bg-muted p-4 sm:p-6 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+                <div className="flex items-center gap-3">
+                  <div className="bg-primary text-primary-foreground p-3 rounded-lg shadow-sm">
+                    <Package className="w-6 h-6" />
+                  </div>
+                  <div>
+                    <h2 className="text-sm font-medium text-muted-foreground">رقم الطلبية</h2>
+                    <p className="text-2xl font-mono font-bold tracking-wider">{order.orderNumber}</p>
+                  </div>
+                </div>
+                <Badge variant="outline" className={`text-base py-1.5 px-4 ${STATUS_COLORS[order.status]}`}>
+                  {STATUS_ARABIC[order.status]}
+                </Badge>
+              </div>
+
+              <CardContent className="p-6">
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
+                  <div className="space-y-6">
+                    <div className="flex gap-4">
+                      <User className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm text-muted-foreground">الزبون</p>
+                        <p className="font-semibold text-lg">{order.customerName}</p>
+                      </div>
+                    </div>
+                    
+                    <div className="flex gap-4">
+                      <Scissors className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm text-muted-foreground">التفاصيل</p>
+                        <p className="font-semibold">{order.piecesCount} قطع — {order.bagColor || "بدون لون محدد"}</p>
+                        <p className="text-sm text-muted-foreground mt-1">المكلف: {order.workerName || "غير محدد"}</p>
+                      </div>
+                    </div>
+                  </div>
+
+                  <div className="space-y-6">
+                    <div className="flex gap-4">
+                      <Clock className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                      <div>
+                        <p className="text-sm text-muted-foreground">تاريخ التسليم</p>
+                        <p className="font-semibold">{formatDate(order.deliveryDate)}</p>
+                      </div>
+                    </div>
+
+                    <div className="flex gap-4">
+                      <Coins className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                      <div className="w-full">
+                        <p className="text-sm text-muted-foreground">الحساب</p>
+                        <div className="flex justify-between items-center mt-1">
+                          <p className="font-semibold text-lg">{formatCurrency(order.price)}</p>
+                          {order.price > order.paidAmount ? (
+                            <Badge variant="outline" className="bg-rose-50 text-rose-600 border-rose-200">
+                              متبقي: {formatCurrency(order.price - order.paidAmount)}
+                            </Badge>
+                          ) : (
+                            <Badge variant="outline" className="bg-emerald-50 text-emerald-600 border-emerald-200">
+                              خالص
+                            </Badge>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-8 pt-6 border-t flex flex-wrap gap-3">
+                  {order.status !== OrderStatus.ready && (
+                    <Button 
+                      onClick={() => handleStatusChange(order.id, OrderStatus.ready)}
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white flex-1"
+                    >
+                      تغيير إلى "جاهزة"
+                    </Button>
+                  )}
+                  {order.status === OrderStatus.ready && (
+                    <Button 
+                      onClick={() => handleStatusChange(order.id, OrderStatus.delivered)}
+                      className="bg-slate-800 hover:bg-slate-900 text-white flex-1"
+                    >
+                      تأكيد التسليم للزبون
+                    </Button>
+                  )}
+                  <Button variant="outline" className="flex-1">
+                    تسجيل دفعة
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}

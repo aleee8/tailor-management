@@ -1,0 +1,26 @@
+import { pgTable, serial, text, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+import { customersTable } from "./customers";
+import { workersTable } from "./workers";
+
+export const orderStatusEnum = pgEnum("order_status", ["pending", "in_progress", "ready", "delivered"]);
+
+export const ordersTable = pgTable("orders", {
+  id: serial("id").primaryKey(),
+  orderNumber: text("order_number").notNull().unique(),
+  customerId: integer("customer_id").references(() => customersTable.id),
+  workerId: integer("worker_id").references(() => workersTable.id),
+  bagColor: text("bag_color"),
+  piecesCount: integer("pieces_count").notNull().default(1),
+  status: orderStatusEnum("status").notNull().default("pending"),
+  deliveryDate: text("delivery_date"),
+  price: numeric("price", { precision: 10, scale: 2 }).notNull().default("0"),
+  paidAmount: numeric("paid_amount", { precision: 10, scale: 2 }).notNull().default("0"),
+  notes: text("notes"),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertOrderSchema = createInsertSchema(ordersTable).omit({ id: true, orderNumber: true, createdAt: true });
+export type InsertOrder = z.infer<typeof insertOrderSchema>;
+export type Order = typeof ordersTable.$inferSelect;

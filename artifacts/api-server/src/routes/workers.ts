@@ -1,0 +1,110 @@
+import { Router } from "express";
+import { db, workersTable, ordersTable } from "@workspace/db";
+import { eq, sql, desc } from "drizzle-orm";
+import {
+  CreateWorkerBody,
+  GetWorkerParams,
+  UpdateWorkerBody,
+  UpdateWorkerParams,
+  DeleteWorkerParams,
+  GetWorkerOrdersParams,
+} from "@workspace/api-zod";
+
+const router = Router();
+
+// GET /workers
+router.get("/workers", async (req, res) => {
+  try {
+    const workers = await db.select().from(workersTable).orderBy(workersTable.name);
+    const enriched = await Promise.all(
+      workers.map(async (w) => {
+        const [stats] = await db
+          .select({ currentOrdersCount: sql<number>`count(*)::int` })
+          .from(ordersTable)
+          .where(eq(ordersTable.workerId, w.id));
+        return { ...w, createdAt: w.createdAt.toISOString(), currentOrdersCount: stats?.currentOrdersCount ?? 0 };
+      })
+    );
+    res.json(enriched);
+  } catch (err) {
+    req.log.error({ err }, "Error listing workers");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// POST /workers
+router.post("/workers", async (req, res) => {
+  try {
+    const body = CreateWorkerBody.safeParse(req.body);
+    if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
+    const [worker] = await db.insert(workersTable).values(body.data).returning();
+    res.status(201).json({ ...worker, createdAt: worker.createdAt.toISOString(), currentOrdersCount: 0 });
+  } catch (err) {
+    req.log.error({ err }, "Error creating worker");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// GET /workers/:id
+router.get("/workers/:id", async (req, res) => {
+  try {
+    const { id } = GetWorkerParams.parse(req.params);
+    const [worker] = await db.select().from(workersTable).where(eq(workersTable.id, id));
+    if (!worker) { res.status(404).json({ error: "Not found" }); return; }
+    const [stats] = await db
+      .select({ currentOrdersCount: sql<number>`count(*)::int` })
+      .from(ordersTable)
+      .where(eq(ordersTable.workerId, id));
+    res.json({ ...worker, createdAt: worker.createdAt.toISOString(), currentOrdersCount: stats?.currentOrdersCount ?? 0 });
+  } catch (err) {
+    req.log.error({ err }, "Error getting worker");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// PATCH /workers/:id
+router.patch("/workers/:id", async (req, res) => {
+  try {
+    const { id } = UpdateWorkerParams.parse(req.params);
+    const body = UpdateWorkerBody.safeParse(req.body);
+    if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
+    const [worker] = await db.update(workersTable).set(body.data).where(eq(workersTable.id, id)).returning();
+    if (!worker) { res.status(404).json({ error: "Not found" }); return; }
+    res.json({ ...worker, createdAt: worker.createdAt.toISOString(), currentOrdersCount: 0 });
+  } catch (err) {
+    req.log.error({ err }, "Error updating worker");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// DELETE /workers/:id
+router.delete("/workers/:id", async (req, res) => {
+  try {
+    const { id } = DeleteWorkerParams.parse(req.params);
+    await db.delete(workersTable).where(eq(workersTable.id, id));
+    res.status(204).send();
+  } catch (err) {
+    req.log.error({ err }, "Error deleting worker");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// GET /workers/:id/orders
+router.get("/workers/:id/orders", async (req, res) => {
+  try {
+    const { id } = GetWorkerOrdersParams.parse(req.params);
+    const orders = await db.select().from(ordersTable).where(eq(ordersTable.workerId, id)).orderBy(desc(ordersTable.createdAt));
+    const mapped = orders.map((o) => ({
+      ...o,
+      price: Number(o.price),
+      paidAmount: Number(o.paidAmount),
+      createdAt: o.createdAt.toISOString(),
+    }));
+    res.json(mapped);
+  } catch (err) {
+    req.log.error({ err }, "Error getting worker orders");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+export default router;

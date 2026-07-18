@@ -1,0 +1,16 @@
+import { pgTable, serial, text, boolean, timestamp } from "drizzle-orm/pg-core";
+import { createInsertSchema } from "drizzle-zod";
+import { z } from "zod/v4";
+
+export const workersTable = pgTable("workers", {
+  id: serial("id").primaryKey(),
+  name: text("name").notNull(),
+  phone: text("phone"),
+  specialty: text("specialty"),
+  active: boolean("active").notNull().default(true),
+  createdAt: timestamp("created_at").defaultNow().notNull(),
+});
+
+export const insertWorkerSchema = createInsertSchema(workersTable).omit({ id: true, createdAt: true });
+export type InsertWorker = z.infer<typeof insertWorkerSchema>;
+export type Worker = typeof workersTable.$inferSelect;

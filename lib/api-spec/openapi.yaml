@@ -3,20 +3,32 @@ info:
   # Do not change the title, if the title changes, the import paths will be broken
   title: Api
   version: 0.1.0
-  description: API specification
+  description: Tailor Shop Management System API
 servers:
   - url: /api
     description: Base API path
 tags:
   - name: health
     description: Health operations
+  - name: customers
+    description: Customer management
+  - name: workers
+    description: Worker management
+  - name: orders
+    description: Order and bag management
+  - name: payments
+    description: Payment tracking
+  - name: dashboard
+    description: Dashboard summaries and analytics
+  - name: reports
+    description: Reports and statistics
+
 paths:
   /healthz:
     get:
       operationId: healthCheck
       tags: [health]
       summary: Health check
-      description: Returns server health status
       responses:
         "200":
           description: Healthy
@@ -24,6 +36,551 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/HealthStatus"
+
+  # --- CUSTOMERS ---
+  /customers:
+    get:
+      operationId: listCustomers
+      tags: [customers]
+      summary: List all customers
+      parameters:
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search by name or phone
+      responses:
+        "200":
+          description: List of customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Customer"
+    post:
+      operationId: createCustomer
+      tags: [customers]
+      summary: Create a new customer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+
+  /customers/{id}:
+    get:
+      operationId: getCustomer
+      tags: [customers]
+      summary: Get customer by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Customer
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateCustomer
+      tags: [customers]
+      summary: Update customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CustomerUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Customer"
+    delete:
+      operationId: deleteCustomer
+      tags: [customers]
+      summary: Delete customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /customers/{id}/orders:
+    get:
+      operationId: getCustomerOrders
+      tags: [customers]
+      summary: Get all orders for a customer
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+
+  # --- WORKERS ---
+  /workers:
+    get:
+      operationId: listWorkers
+      tags: [workers]
+      summary: List all workers
+      responses:
+        "200":
+          description: List of workers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Worker"
+    post:
+      operationId: createWorker
+      tags: [workers]
+      summary: Create a new worker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+
+  /workers/{id}:
+    get:
+      operationId: getWorker
+      tags: [workers]
+      summary: Get worker by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Worker
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+    patch:
+      operationId: updateWorker
+      tags: [workers]
+      summary: Update worker
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Worker"
+    delete:
+      operationId: deleteWorker
+      tags: [workers]
+      summary: Delete worker
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /workers/{id}/orders:
+    get:
+      operationId: getWorkerOrders
+      tags: [workers]
+      summary: Get all current orders assigned to a worker
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+
+  # --- ORDERS ---
+  /orders:
+    get:
+      operationId: listOrders
+      tags: [orders]
+      summary: List orders with optional filters
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [pending, in_progress, ready, delivered]
+        - in: query
+          name: workerId
+          schema:
+            type: integer
+        - in: query
+          name: customerId
+          schema:
+            type: integer
+        - in: query
+          name: search
+          schema:
+            type: string
+          description: Search by order number or customer name
+      responses:
+        "200":
+          description: List of orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+    post:
+      operationId: createOrder
+      tags: [orders]
+      summary: Create a new order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  /orders/{id}:
+    get:
+      operationId: getOrder
+      tags: [orders]
+      summary: Get order by ID
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Order
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "404":
+          description: Not found
+    patch:
+      operationId: updateOrder
+      tags: [orders]
+      summary: Update order details
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+    delete:
+      operationId: deleteOrder
+      tags: [orders]
+      summary: Delete order
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
+  /orders/scan/{orderNumber}:
+    get:
+      operationId: scanOrderBarcode
+      tags: [orders]
+      summary: Find order by barcode/order number (for barcode scanner)
+      parameters:
+        - in: path
+          name: orderNumber
+          required: true
+          schema:
+            type: string
+      responses:
+        "200":
+          description: Order found
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "404":
+          description: Not found
+
+  /orders/{id}/status:
+    patch:
+      operationId: updateOrderStatus
+      tags: [orders]
+      summary: Update order status
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/OrderStatusUpdate"
+      responses:
+        "200":
+          description: Updated
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+
+  # --- PAYMENTS ---
+  /payments:
+    post:
+      operationId: createPayment
+      tags: [payments]
+      summary: Record a payment for an order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/PaymentInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Payment"
+
+  /payments/order/{orderId}:
+    get:
+      operationId: listOrderPayments
+      tags: [payments]
+      summary: List all payments for an order
+      parameters:
+        - in: path
+          name: orderId
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: List of payments
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Payment"
+
+  # --- DASHBOARD ---
+  /dashboard/summary:
+    get:
+      operationId: getDashboardSummary
+      tags: [dashboard]
+      summary: Get dashboard overview stats
+      responses:
+        "200":
+          description: Dashboard summary
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/DashboardSummary"
+
+  /dashboard/recent-orders:
+    get:
+      operationId: getRecentOrders
+      tags: [dashboard]
+      summary: Get recent orders for activity feed
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Recent orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+
+  /dashboard/worker-stats:
+    get:
+      operationId: getWorkerStats
+      tags: [dashboard]
+      summary: Get worker performance stats
+      responses:
+        "200":
+          description: Worker stats
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkerStat"
+
+  /dashboard/overdue-orders:
+    get:
+      operationId: getOverdueOrders
+      tags: [dashboard]
+      summary: Get orders past their delivery date
+      responses:
+        "200":
+          description: Overdue orders
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/Order"
+
+  # --- REPORTS ---
+  /reports/daily:
+    get:
+      operationId: getDailyReport
+      tags: [reports]
+      summary: Get daily income and order report
+      parameters:
+        - in: query
+          name: days
+          schema:
+            type: integer
+            default: 30
+          description: Number of past days to include
+      responses:
+        "200":
+          description: Daily report
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/DailyReportEntry"
+
+  /reports/top-customers:
+    get:
+      operationId: getTopCustomers
+      tags: [reports]
+      summary: Get top customers by order value
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            default: 10
+      responses:
+        "200":
+          description: Top customers
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/TopCustomer"
+
+  /reports/status-breakdown:
+    get:
+      operationId: getStatusBreakdown
+      tags: [reports]
+      summary: Get order counts by status
+      responses:
+        "200":
+          description: Status breakdown
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/StatusBreakdown"
+
 components:
   schemas:
     HealthStatus:
@@ -34,3 +591,288 @@ components:
       required:
         - status
 
+    # --- CUSTOMER SCHEMAS ---
+    Customer:
+      type: object
+      required: [id, name, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        phone:
+          type: ["string", "null"]
+        notes:
+          type: ["string", "null"]
+        totalOrders:
+          type: ["integer", "null"]
+        totalSpent:
+          type: ["number", "null"]
+        createdAt:
+          type: string
+
+    CustomerInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+        notes:
+          type: string
+
+    CustomerUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+        notes:
+          type: string
+
+    # --- WORKER SCHEMAS ---
+    Worker:
+      type: object
+      required: [id, name, active, createdAt]
+      properties:
+        id:
+          type: integer
+        name:
+          type: string
+        phone:
+          type: ["string", "null"]
+        specialty:
+          type: ["string", "null"]
+        active:
+          type: boolean
+        currentOrdersCount:
+          type: ["integer", "null"]
+        createdAt:
+          type: string
+
+    WorkerInput:
+      type: object
+      required: [name]
+      properties:
+        name:
+          type: string
+          minLength: 1
+        phone:
+          type: string
+        specialty:
+          type: string
+        active:
+          type: boolean
+
+    WorkerUpdate:
+      type: object
+      properties:
+        name:
+          type: string
+        phone:
+          type: string
+        specialty:
+          type: string
+        active:
+          type: boolean
+
+    # --- ORDER SCHEMAS ---
+    Order:
+      type: object
+      required: [id, orderNumber, piecesCount, status, price, paidAmount, createdAt]
+      properties:
+        id:
+          type: integer
+        orderNumber:
+          type: string
+        customerId:
+          type: ["integer", "null"]
+        customerName:
+          type: ["string", "null"]
+        customerPhone:
+          type: ["string", "null"]
+        workerId:
+          type: ["integer", "null"]
+        workerName:
+          type: ["string", "null"]
+        bagColor:
+          type: ["string", "null"]
+        piecesCount:
+          type: integer
+        status:
+          type: string
+          enum: [pending, in_progress, ready, delivered]
+        deliveryDate:
+          type: ["string", "null"]
+        price:
+          type: number
+        paidAmount:
+          type: number
+        notes:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    OrderInput:
+      type: object
+      required: [piecesCount, price]
+      properties:
+        customerId:
+          type: integer
+        workerId:
+          type: integer
+        bagColor:
+          type: string
+        piecesCount:
+          type: integer
+          minimum: 1
+        deliveryDate:
+          type: string
+        price:
+          type: number
+          minimum: 0
+        paidAmount:
+          type: number
+          minimum: 0
+        notes:
+          type: string
+
+    OrderUpdate:
+      type: object
+      properties:
+        customerId:
+          type: integer
+        workerId:
+          type: integer
+        bagColor:
+          type: string
+        piecesCount:
+          type: integer
+        status:
+          type: string
+          enum: [pending, in_progress, ready, delivered]
+        deliveryDate:
+          type: string
+        price:
+          type: number
+        paidAmount:
+          type: number
+        notes:
+          type: string
+
+    OrderStatusUpdate:
+      type: object
+      required: [status]
+      properties:
+        status:
+          type: string
+          enum: [pending, in_progress, ready, delivered]
+        workerId:
+          type: integer
+
+    # --- PAYMENT SCHEMAS ---
+    Payment:
+      type: object
+      required: [id, orderId, amount, createdAt]
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        amount:
+          type: number
+        notes:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    PaymentInput:
+      type: object
+      required: [orderId, amount]
+      properties:
+        orderId:
+          type: integer
+        amount:
+          type: number
+          minimum: 0.01
+        notes:
+          type: string
+
+    # --- DASHBOARD SCHEMAS ---
+    DashboardSummary:
+      type: object
+      required: [totalPending, totalInProgress, totalReady, totalDelivered, revenueToday, revenueThisMonth, outstandingDebt, overdueCount]
+      properties:
+        totalPending:
+          type: integer
+        totalInProgress:
+          type: integer
+        totalReady:
+          type: integer
+        totalDelivered:
+          type: integer
+        revenueToday:
+          type: number
+        revenueThisMonth:
+          type: number
+        outstandingDebt:
+          type: number
+        overdueCount:
+          type: integer
+
+    WorkerStat:
+      type: object
+      required: [workerId, workerName, activeOrders, completedThisMonth]
+      properties:
+        workerId:
+          type: integer
+        workerName:
+          type: string
+        activeOrders:
+          type: integer
+        completedThisMonth:
+          type: integer
+
+    # --- REPORT SCHEMAS ---
+    DailyReportEntry:
+      type: object
+      required: [date, newOrders, deliveredOrders, revenue]
+      properties:
+        date:
+          type: string
+        newOrders:
+          type: integer
+        deliveredOrders:
+          type: integer
+        revenue:
+          type: number
+
+    TopCustomer:
+      type: object
+      required: [customerId, customerName, totalOrders, totalSpent]
+      properties:
+        customerId:
+          type: integer
+        customerName:
+          type: string
+        totalOrders:
+          type: integer
+        totalSpent:
+          type: number
+
+    StatusBreakdown:
+      type: object
+      required: [pending, inProgress, ready, delivered]
+      properties:
+        pending:
+          type: integer
+        inProgress:
+          type: integer
+        ready:
+          type: integer
+        delivered:
+          type: integer
