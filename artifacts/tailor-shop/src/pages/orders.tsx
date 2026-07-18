@@ -43,7 +43,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { PrintLabel } from "@/components/print-label";
+import { printOrderLabel } from "@/components/print-label";
 import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", "أسود", "رمادي", "بنفسجي", "بيج", "بني", "برتقالي", "وردي"];
@@ -74,7 +74,7 @@ export default function Orders() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
-  const [orderToPrint, setOrderToPrint] = useState<Order | null>(null);
+  const [orderToPrint, setOrderToPrint] = useState<Order | null>(null); // unused after refactor, kept for type ref
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [form, setForm] = useState<NewOrderForm>(emptyForm);
 
@@ -112,10 +112,7 @@ export default function Orders() {
   };
 
   const handlePrint = (order: Order) => {
-    setOrderToPrint(order);
-    setTimeout(() => {
-      window.print();
-    }, 100);
+    printOrderLabel(order);
   };
 
   const handleOpenNew = () => {
@@ -333,9 +330,6 @@ export default function Orders() {
         </CardContent>
       </Card>
       
-      {/* Hidden print area */}
-      <PrintLabel order={orderToPrint} />
-
       {/* New Order Dialog */}
       <Dialog open={showNewOrder} onOpenChange={setShowNewOrder}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">

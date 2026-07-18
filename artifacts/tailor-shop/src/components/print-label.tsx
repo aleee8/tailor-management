@@ -1,93 +1,124 @@
-import React from "react";
 import { Order } from "@workspace/api-client-react";
 import { formatDate } from "@/lib/utils";
 
-export function PrintLabel({ order }: { order: Order | null }) {
-  if (!order) return null;
+/** Opens a dedicated print window containing only the bag label. */
+export function printOrderLabel(order: Order) {
+  const win = window.open("", "_blank", "width=420,height=600");
+  if (!win) return;
 
-  return (
-    <div
-      id="print-area"
-      style={{
-        position: "fixed",
-        left: "-9999px",
-        top: 0,
-        width: "100mm",
-        flexDirection: "column",
-        alignItems: "center",
-        background: "white",
-        color: "black",
-        fontFamily: "sans-serif",
-        direction: "rtl",
-      }}
-    >
-      {/* Header */}
-      <div style={{ textAlign: "center", width: "100%", borderBottom: "2px solid black", paddingBottom: "4mm", marginBottom: "4mm" }}>
-        <div style={{ fontSize: "18pt", fontWeight: "bold" }}>محل الخياطة</div>
-        <div style={{ fontSize: "9pt" }}>وصل استلام طلبية</div>
-      </div>
+  const debt = order.price > order.paidAmount
+    ? `<tr style="color:#c00;font-weight:bold">
+         <td>المتبقي:</td>
+         <td style="text-align:left">${(order.price - order.paidAmount).toFixed(0)} د.ج</td>
+       </tr>`
+    : `<tr style="color:green;font-weight:bold">
+         <td colspan="2">✓ مدفوع بالكامل</td>
+       </tr>`;
 
-      {/* Details */}
-      <div style={{ width: "100%", fontSize: "10pt" }}>
-        <Row label="الزبون" value={order.customerName || "غير محدد"} bold />
-        <Row label="رقم الطلبية" value={order.orderNumber} bold />
-        <Row label="عدد القطع" value={`${order.piecesCount} قطع`} />
-        <Row label="لون الكيس" value={order.bagColor || "---"} />
-        <Row label="العامل" value={order.workerName || "---"} />
-        <Row label="موعد التسليم" value={formatDate(order.deliveryDate)} />
-        <Row label="المبلغ" value={`${order.price} د.ج`} />
-        {order.price > order.paidAmount && (
-          <Row label="المتبقي" value={`${(order.price - order.paidAmount).toFixed(0)} د.ج`} highlight />
-        )}
-        {order.notes && (
-          <Row label="ملاحظات" value={order.notes} />
-        )}
-      </div>
+  const notes = order.notes
+    ? `<tr><td>ملاحظات:</td><td style="text-align:left">${order.notes}</td></tr>`
+    : "";
 
-      {/* Barcode */}
-      <div style={{ marginTop: "auto", textAlign: "center", width: "100%", paddingTop: "4mm" }}>
-        <div
-          style={{
-            fontFamily: "'Libre Barcode 39 Text', monospace",
-            fontSize: "48pt",
-            lineHeight: 1,
-            letterSpacing: "2px",
-          }}
-        >
-          *{order.orderNumber}*
-        </div>
-        <div style={{ fontSize: "10pt", fontWeight: "bold", letterSpacing: "3px", marginTop: "2mm" }}>
-          {order.orderNumber}
-        </div>
-      </div>
-    </div>
-  );
+  win.document.write(`<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8"/>
+  <title>ملصق طلبية ${order.orderNumber}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A5 portrait; margin: 10mm; }
+    body {
+      font-family: 'Noto Sans Arabic', Arial, sans-serif;
+      font-size: 12pt;
+      background: white;
+      color: black;
+      padding: 6mm;
+    }
+    .shop-name {
+      text-align: center;
+      font-size: 18pt;
+      font-weight: bold;
+      border-bottom: 3px solid black;
+      padding-bottom: 3mm;
+      margin-bottom: 4mm;
+    }
+    .sub-title {
+      text-align: center;
+      font-size: 9pt;
+      color: #555;
+      margin-bottom: 5mm;
+    }
+    table {
+      width: 100%;
+      border-collapse: collapse;
+    }
+    td {
+      padding: 2.5mm 1mm;
+      border-bottom: 1px solid #ddd;
+      vertical-align: top;
+    }
+    td:first-child {
+      font-weight: bold;
+      white-space: nowrap;
+      width: 40%;
+    }
+    .barcode-wrap {
+      text-align: center;
+      margin-top: 6mm;
+      border-top: 2px dashed #aaa;
+      padding-top: 4mm;
+    }
+    .barcode {
+      font-family: 'Libre Barcode 39 Text', monospace;
+      font-size: 52pt;
+      line-height: 1;
+      letter-spacing: 2px;
+      display: block;
+    }
+    .order-num {
+      font-size: 13pt;
+      font-weight: bold;
+      letter-spacing: 4px;
+      margin-top: 2mm;
+    }
+  </style>
+</head>
+<body>
+  <div class="shop-name">محل الخياطة</div>
+  <div class="sub-title">وصل استلام طلبية</div>
+
+  <table>
+    <tr><td>الزبون:</td><td style="text-align:left;font-weight:bold;font-size:13pt">${order.customerName || "غير محدد"}</td></tr>
+    <tr><td>رقم الطلبية:</td><td style="text-align:left;font-family:monospace;font-weight:bold">${order.orderNumber}</td></tr>
+    <tr><td>عدد القطع:</td><td style="text-align:left">${order.piecesCount} قطع</td></tr>
+    <tr><td>لون الكيس:</td><td style="text-align:left">${order.bagColor || "---"}</td></tr>
+    <tr><td>العامل:</td><td style="text-align:left">${order.workerName || "---"}</td></tr>
+    <tr><td>موعد التسليم:</td><td style="text-align:left">${formatDate(order.deliveryDate)}</td></tr>
+    <tr><td>المبلغ الكلي:</td><td style="text-align:left">${order.price} د.ج</td></tr>
+    ${debt}
+    ${notes}
+  </table>
+
+  <div class="barcode-wrap">
+    <span class="barcode">*${order.orderNumber}*</span>
+    <div class="order-num">${order.orderNumber}</div>
+  </div>
+
+  <script>
+    // Wait for fonts then print
+    document.fonts.ready.then(function() {
+      window.print();
+      window.close();
+    });
+  </script>
+</body>
+</html>`);
+  win.document.close();
 }
 
-function Row({
-  label,
-  value,
-  bold,
-  highlight,
-}: {
-  label: string;
-  value: string;
-  bold?: boolean;
-  highlight?: boolean;
-}) {
-  return (
-    <div
-      style={{
-        display: "flex",
-        justifyContent: "space-between",
-        borderBottom: "1px solid #ccc",
-        padding: "1.5mm 0",
-        fontWeight: bold ? "bold" : "normal",
-        color: highlight ? "#c00" : "inherit",
-      }}
-    >
-      <span>{label}:</span>
-      <span>{value}</span>
-    </div>
-  );
+/** Kept for backward compat – renders nothing (print handled via printOrderLabel). */
+export function PrintLabel(_props: { order: unknown }) {
+  return null;
 }
