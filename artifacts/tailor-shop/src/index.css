@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
@@ -313,11 +313,15 @@
     visibility: visible;
   }
   #print-area {
+    display: flex !important;
+    flex-direction: column;
     position: absolute;
     left: 0;
     top: 0;
     width: 100mm;
     height: 150mm;
-    padding: 10mm;
+    padding: 8mm;
+    background: white;
+    color: black;
   }
 }

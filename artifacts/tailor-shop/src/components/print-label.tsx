@@ -6,40 +6,88 @@ export function PrintLabel({ order }: { order: Order | null }) {
   if (!order) return null;
 
   return (
-    <div id="print-area" className="hidden print:flex flex-col items-center justify-center bg-white text-black p-4 border-2 border-black rounded-xl">
-      <div className="text-center w-full border-b-2 border-black pb-2 mb-2">
-        <h1 className="text-2xl font-bold font-sans">محل الخياطة</h1>
-        <p className="text-sm font-sans">وصل استلام طلبية</p>
-      </div>
-      
-      <div className="w-full space-y-2 mb-4 font-sans text-right" dir="rtl">
-        <div className="flex justify-between font-bold text-lg border-b border-gray-300 pb-1">
-          <span>الزبون:</span>
-          <span>{order.customerName || "غير محدد"}</span>
-        </div>
-        <div className="flex justify-between border-b border-gray-300 pb-1">
-          <span>عدد القطع:</span>
-          <span className="font-bold">{order.piecesCount}</span>
-        </div>
-        <div className="flex justify-between border-b border-gray-300 pb-1">
-          <span>لون الكيس:</span>
-          <span className="font-bold">{order.bagColor || "---"}</span>
-        </div>
-        <div className="flex justify-between border-b border-gray-300 pb-1">
-          <span>تاريخ التسليم:</span>
-          <span className="font-bold">{formatDate(order.deliveryDate)}</span>
-        </div>
+    <div
+      id="print-area"
+      style={{
+        position: "fixed",
+        left: "-9999px",
+        top: 0,
+        width: "100mm",
+        flexDirection: "column",
+        alignItems: "center",
+        background: "white",
+        color: "black",
+        fontFamily: "sans-serif",
+        direction: "rtl",
+      }}
+    >
+      {/* Header */}
+      <div style={{ textAlign: "center", width: "100%", borderBottom: "2px solid black", paddingBottom: "4mm", marginBottom: "4mm" }}>
+        <div style={{ fontSize: "18pt", fontWeight: "bold" }}>محل الخياطة</div>
+        <div style={{ fontSize: "9pt" }}>وصل استلام طلبية</div>
       </div>
 
-      <div className="mt-auto text-center space-y-1 w-full">
-        {/* Fallback barcode for older systems / styling */}
-        <div className="font-mono text-5xl text-center leading-none tracking-widest" style={{ fontFamily: "'Libre Barcode 39 Text', monospace" }}>
+      {/* Details */}
+      <div style={{ width: "100%", fontSize: "10pt" }}>
+        <Row label="الزبون" value={order.customerName || "غير محدد"} bold />
+        <Row label="رقم الطلبية" value={order.orderNumber} bold />
+        <Row label="عدد القطع" value={`${order.piecesCount} قطع`} />
+        <Row label="لون الكيس" value={order.bagColor || "---"} />
+        <Row label="العامل" value={order.workerName || "---"} />
+        <Row label="موعد التسليم" value={formatDate(order.deliveryDate)} />
+        <Row label="المبلغ" value={`${order.price} د.ج`} />
+        {order.price > order.paidAmount && (
+          <Row label="المتبقي" value={`${(order.price - order.paidAmount).toFixed(0)} د.ج`} highlight />
+        )}
+        {order.notes && (
+          <Row label="ملاحظات" value={order.notes} />
+        )}
+      </div>
+
+      {/* Barcode */}
+      <div style={{ marginTop: "auto", textAlign: "center", width: "100%", paddingTop: "4mm" }}>
+        <div
+          style={{
+            fontFamily: "'Libre Barcode 39 Text', monospace",
+            fontSize: "48pt",
+            lineHeight: 1,
+            letterSpacing: "2px",
+          }}
+        >
           *{order.orderNumber}*
         </div>
-        <div className="text-xl font-bold font-sans tracking-widest">
+        <div style={{ fontSize: "10pt", fontWeight: "bold", letterSpacing: "3px", marginTop: "2mm" }}>
           {order.orderNumber}
         </div>
       </div>
+    </div>
+  );
+}
+
+function Row({
+  label,
+  value,
+  bold,
+  highlight,
+}: {
+  label: string;
+  value: string;
+  bold?: boolean;
+  highlight?: boolean;
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        justifyContent: "space-between",
+        borderBottom: "1px solid #ccc",
+        padding: "1.5mm 0",
+        fontWeight: bold ? "bold" : "normal",
+        color: highlight ? "#c00" : "inherit",
+      }}
+    >
+      <span>{label}:</span>
+      <span>{value}</span>
     </div>
   );
 }
