@@ -4,6 +4,7 @@ import {
   useListOrders, 
   useUpdateOrderStatus, 
   useCreateOrder,
+  useDeleteOrder,
   useCreateCustomer,
   useListCustomers,
   useListWorkers,
@@ -22,7 +23,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2 } from "lucide-react";
+import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -104,6 +105,8 @@ export default function Orders() {
   const updateStatus = useUpdateOrderStatus();
   const createOrder = useCreateOrder();
   const createCustomer = useCreateCustomer();
+  const deleteOrder = useDeleteOrder();
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = React.useState<number | null>(null);
 
   // Filtered customer list for combobox
   const filteredCustomers = (customers ?? []).filter(c =>
@@ -131,6 +134,22 @@ export default function Orders() {
 
   const handlePrint = (order: Order) => {
     printOrderLabel(order);
+  };
+
+  const handleDeleteOrder = (orderId: number) => {
+    if (confirmDeleteOrderId !== orderId) { setConfirmDeleteOrderId(orderId); return; }
+    deleteOrder.mutate(
+      { id: orderId },
+      {
+        onSuccess: () => {
+          toast.success("تم حذف الطلبية");
+          setConfirmDeleteOrderId(null);
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ أثناء الحذف"),
+      }
+    );
   };
 
   const handleOpenNew = () => {
@@ -330,6 +349,14 @@ export default function Orders() {
                               <DropdownMenuItem onClick={() => handlePrint(order)} className="gap-2 cursor-pointer">
                                 <Printer className="w-4 h-4 text-muted-foreground" />
                                 طباعة الملصق
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+                              <DropdownMenuItem
+                                onClick={() => handleDeleteOrder(order.id)}
+                                className="gap-2 cursor-pointer text-destructive focus:text-destructive"
+                              >
+                                <Trash2 className="w-4 h-4" />
+                                {confirmDeleteOrderId === order.id ? "تأكيد الحذف؟" : "حذف الطلبية"}
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <div className="px-2 py-1.5 text-xs font-semibold text-muted-foreground">تحديث الحالة</div>

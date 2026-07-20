@@ -3,6 +3,7 @@ import {
   useListOrders, 
   useGetDashboardSummary, 
   useCreatePayment,
+  useDeleteOrder,
   useListWorkerHours,
   useDeleteWorkerHours,
   useListWorkers,
@@ -54,6 +55,7 @@ export default function Payments() {
 
   const { data: hoursEntries, isLoading: isHoursLoading } = useListWorkerHours(workerHoursParams);
   const deleteHours = useDeleteWorkerHours();
+  const deleteOrder = useDeleteOrder();
   const createPayment = useCreatePayment();
 
   const ordersWithDebt = orders?.filter(o => o.price > o.paidAmount) || [];
@@ -83,6 +85,24 @@ export default function Payments() {
     const remaining = order.price - order.paidAmount;
     setPaymentDialog({ open: true, orderId: order.id, maxAmount: remaining, customerName: order.customerName || "زبون غير معروف" });
     setPaymentAmount(remaining.toString());
+  };
+
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = React.useState<number | null>(null);
+
+  const handleDeleteOrder = (orderId: number) => {
+    if (confirmDeleteOrderId !== orderId) { setConfirmDeleteOrderId(orderId); return; }
+    deleteOrder.mutate(
+      { id: orderId },
+      {
+        onSuccess: () => {
+          toast.success("تم حذف الطلبية");
+          setConfirmDeleteOrderId(null);
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ أثناء الحذف"),
+      }
+    );
   };
 
   const handleDeleteHours = (id: number) => {
@@ -222,10 +242,20 @@ export default function Payments() {
                           <td className="p-4 text-muted-foreground">{formatCurrency(order.paidAmount)}</td>
                           <td className="p-4 font-bold text-rose-500">{formatCurrency(remaining)}</td>
                           <td className="p-4">
-                            <Button size="sm" className="w-full gap-2" variant="outline" onClick={() => openPaymentDialog(order)}>
-                              <CreditCard className="w-4 h-4" />
-                              تسديد
-                            </Button>
+                            <div className="flex gap-1.5">
+                              <Button size="sm" className="flex-1 gap-2" variant="outline" onClick={() => openPaymentDialog(order)}>
+                                <CreditCard className="w-4 h-4" />
+                                تسديد
+                              </Button>
+                              <Button
+                                size="sm" variant="ghost"
+                                className={`px-2 ${confirmDeleteOrderId === order.id ? "text-destructive hover:text-destructive" : "text-muted-foreground hover:text-destructive"}`}
+                                onClick={() => handleDeleteOrder(order.id)}
+                                title={confirmDeleteOrderId === order.id ? "تأكيد الحذف؟" : "حذف"}
+                              >
+                                <Trash2 className="w-4 h-4" />
+                              </Button>
+                            </div>
                           </td>
                         </tr>
                       );

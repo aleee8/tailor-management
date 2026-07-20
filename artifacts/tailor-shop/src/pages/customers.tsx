@@ -1,12 +1,12 @@
 import React, { useState } from "react";
-import { useListCustomers, useGetCustomerOrders, useUpdateCustomer, useCreateCustomer, Customer } from "@workspace/api-client-react";
+import { useListCustomers, useGetCustomerOrders, useUpdateCustomer, useCreateCustomer, useDeleteCustomer, Customer } from "@workspace/api-client-react";
 import { getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
-import { Search, Plus, Phone, User, Package, Coins, CalendarDays, ChevronRight, Pencil } from "lucide-react";
+import { Search, Plus, Phone, User, Package, Coins, CalendarDays, ChevronRight, Pencil, Trash2 } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { formatDate } from "@/lib/utils";
@@ -195,6 +195,10 @@ export default function Customers() {
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
+  const [confirmDeleteCustomerId, setConfirmDeleteCustomerId] = useState<number | null>(null);
+
+  const queryClient = useQueryClient();
+  const deleteCustomer = useDeleteCustomer();
 
   React.useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 500);
@@ -202,6 +206,21 @@ export default function Customers() {
   }, [search]);
 
   const { data: customers, isLoading } = useListCustomers({ search: debouncedSearch || undefined });
+
+  const handleDeleteCustomer = (customerId: number) => {
+    if (confirmDeleteCustomerId !== customerId) { setConfirmDeleteCustomerId(customerId); return; }
+    deleteCustomer.mutate(
+      { id: customerId },
+      {
+        onSuccess: () => {
+          toast.success("تم حذف الزبون");
+          setConfirmDeleteCustomerId(null);
+          queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ أثناء الحذف"),
+      }
+    );
+  };
 
   return (
     <div className="space-y-6">
@@ -271,15 +290,26 @@ export default function Customers() {
                         <span dir="ltr" className="text-right">{customer.phone || "لا يوجد رقم"}</span>
                       </div>
                     </div>
-                    <Button
-                      variant="ghost"
-                      size="icon"
-                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-primary"
-                      onClick={(e) => { e.stopPropagation(); setEditingCustomer(customer); }}
-                      title="تعديل الزبون"
-                    >
-                      <Pencil className="w-4 h-4" />
-                    </Button>
+                    <div className="flex items-center gap-0.5">
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className="h-8 w-8 shrink-0 text-muted-foreground hover:text-primary"
+                        onClick={(e) => { e.stopPropagation(); setEditingCustomer(customer); }}
+                        title="تعديل الزبون"
+                      >
+                        <Pencil className="w-4 h-4" />
+                      </Button>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={`h-8 w-8 shrink-0 ${confirmDeleteCustomerId === customer.id ? "text-destructive hover:text-destructive" : "text-muted-foreground hover:text-destructive"}`}
+                        onClick={(e) => { e.stopPropagation(); handleDeleteCustomer(customer.id); }}
+                        title={confirmDeleteCustomerId === customer.id ? "تأكيد الحذف؟" : "حذف الزبون"}
+                      >
+                        <Trash2 className="w-4 h-4" />
+                      </Button>
+                    </div>
                   </div>
                   
                   <div className="grid grid-cols-2 gap-2 p-3 bg-muted/30 rounded-lg cursor-pointer" onClick={() => setSelectedCustomer(customer)}>

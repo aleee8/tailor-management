@@ -4,6 +4,7 @@ import {
   useGetWorkerStats,
   useUpdateWorker,
   useCreateWorker,
+  useDeleteWorker,
   useListWorkerHours,
   useCreateWorkerHours,
   useDeleteWorkerHours,
@@ -341,11 +342,29 @@ export default function Workers() {
   const { formatCurrency } = useCurrency();
   const { data: workers, isLoading } = useListWorkers();
   const { data: stats } = useGetWorkerStats();
+  const queryClient = useQueryClient();
+  const deleteWorker = useDeleteWorker();
 
   const [editingWorker, setEditingWorker] = useState<Worker | null>(null);
   const [showAddDialog, setShowAddDialog] = useState(false);
   const [logHoursWorker, setLogHoursWorker] = useState<Worker | null>(null);
   const [expandedHistory, setExpandedHistory] = useState<number | null>(null);
+  const [confirmDeleteWorkerId, setConfirmDeleteWorkerId] = useState<number | null>(null);
+
+  const handleDeleteWorker = (workerId: number) => {
+    if (confirmDeleteWorkerId !== workerId) { setConfirmDeleteWorkerId(workerId); return; }
+    deleteWorker.mutate(
+      { id: workerId },
+      {
+        onSuccess: () => {
+          toast.success("تم حذف العامل");
+          setConfirmDeleteWorkerId(null);
+          queryClient.invalidateQueries({ queryKey: getListWorkersQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ أثناء الحذف"),
+      }
+    );
+  };
 
   const getWorkerStat = (workerId: number) => stats?.find(s => s.workerId === workerId);
 
@@ -418,6 +437,14 @@ export default function Workers() {
                           title="تعديل"
                         >
                           <Pencil className="w-3.5 h-3.5" />
+                        </Button>
+                        <Button
+                          variant="ghost" size="icon"
+                          className={`h-7 w-7 ${confirmDeleteWorkerId === worker.id ? "text-destructive hover:text-destructive" : "text-muted-foreground hover:text-destructive"}`}
+                          onClick={() => handleDeleteWorker(worker.id)}
+                          title={confirmDeleteWorkerId === worker.id ? "تأكيد الحذف؟" : "حذف العامل"}
+                        >
+                          <Trash2 className="w-3.5 h-3.5" />
                         </Button>
                         <Badge variant={worker.active ? "outline" : "secondary"} className={`text-xs ${worker.active ? "text-emerald-600 border-emerald-200 bg-emerald-50" : ""}`}>
                           {worker.active ? "نشط" : "غير نشط"}
