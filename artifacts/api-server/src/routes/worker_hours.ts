@@ -7,8 +7,9 @@ const router = Router();
 function calcHours(fromTime: string, toTime: string): number {
   const [fh, fm] = fromTime.split(":").map(Number);
   const [th, tm] = toTime.split(":").map(Number);
-  const diff = (th * 60 + tm) - (fh * 60 + fm);
-  return Math.max(0, diff / 60);
+  let diff = (th * 60 + tm) - (fh * 60 + fm);
+  if (diff <= 0) diff += 24 * 60; // overnight shift
+  return diff / 60;
 }
 
 // GET /worker-hours

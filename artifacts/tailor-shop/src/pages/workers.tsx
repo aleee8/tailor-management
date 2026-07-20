@@ -188,12 +188,13 @@ function LogHoursDialog({
     }
   }, [open, worker]);
 
-  // Calculate hours and amount
+  // Calculate hours and amount — supports overnight shifts (e.g. 22:00 → 06:00)
   const calcHours = () => {
     const [fh, fm] = fromTime.split(":").map(Number);
     const [th, tm] = toTime.split(":").map(Number);
-    const diff = (th * 60 + tm) - (fh * 60 + fm);
-    return Math.max(0, diff / 60);
+    let diff = (th * 60 + tm) - (fh * 60 + fm);
+    if (diff <= 0) diff += 24 * 60; // overnight shift
+    return diff / 60;
   };
   const hoursWorked = calcHours();
   const rateNum = parseFloat(rate) || 0;
@@ -202,7 +203,7 @@ function LogHoursDialog({
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     if (!worker) return;
-    if (hoursWorked <= 0) { toast.error("وقت الانتهاء يجب أن يكون بعد وقت البداية"); return; }
+    if (!fromTime || !toTime) { toast.error("يرجى تحديد وقت البداية والانتهاء"); return; }
     if (rateNum <= 0) { toast.error("يرجى إدخال أجر الساعة"); return; }
 
     createHours.mutate(
