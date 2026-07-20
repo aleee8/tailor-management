@@ -23,7 +23,7 @@ import { motion } from "framer-motion";
 import {
   HardHat, Plus, Scissors, CheckCircle2, Pencil, Clock, Trash2, ChevronDown, ChevronUp, Barcode,
 } from "lucide-react";
-import { printWorkerBadge } from "@/components/print-label";
+import { printWorkerBadge, workerBarcode } from "@/components/print-label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -351,6 +351,7 @@ export default function Workers() {
   const [logHoursWorker, setLogHoursWorker] = useState<Worker | null>(null);
   const [expandedHistory, setExpandedHistory] = useState<number | null>(null);
   const [confirmDeleteWorkerId, setConfirmDeleteWorkerId] = useState<number | null>(null);
+  const [barcodeWorker, setBarcodeWorker] = useState<Worker | null>(null);
 
   const handleDeleteWorker = (workerId: number) => {
     if (confirmDeleteWorkerId !== workerId) { setConfirmDeleteWorkerId(workerId); return; }
@@ -434,8 +435,8 @@ export default function Workers() {
                         <Button
                           variant="ghost" size="icon"
                           className="h-7 w-7 text-muted-foreground hover:text-primary"
-                          onClick={() => printWorkerBadge(worker)}
-                          title="طباعة بطاقة الباركود"
+                          onClick={() => setBarcodeWorker(worker)}
+                          title="عرض بطاقة الباركود"
                         >
                           <Barcode className="w-3.5 h-3.5" />
                         </Button>
@@ -533,6 +534,58 @@ export default function Workers() {
         open={!!logHoursWorker}
         onOpenChange={(open) => !open && setLogHoursWorker(null)}
       />
+
+      {/* Worker Barcode Preview Dialog */}
+      <Dialog open={!!barcodeWorker} onOpenChange={(open) => !open && setBarcodeWorker(null)}>
+        <DialogContent className="max-w-sm" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Barcode className="w-5 h-5 text-primary" />
+              بطاقة العامل
+            </DialogTitle>
+          </DialogHeader>
+
+          {barcodeWorker && (() => {
+            const code = workerBarcode(barcodeWorker.id);
+            return (
+              <div className="flex flex-col items-center gap-3 py-4 bg-white rounded-xl border">
+                <p className="text-base font-bold text-gray-800">{barcodeWorker.name}</p>
+                <p className="text-xs text-gray-500">{barcodeWorker.specialty || "خياط عام"}</p>
+                {/* Barcode rendered via CSS font — same font used in print */}
+                <div
+                  style={{
+                    fontFamily: "'Libre Barcode 39 Text', monospace",
+                    fontSize: "52pt",
+                    lineHeight: 1,
+                    letterSpacing: "2px",
+                    color: "#000",
+                    userSelect: "none",
+                  }}
+                >
+                  *{code}*
+                </div>
+                <p className="text-sm font-bold tracking-widest text-gray-700" style={{ fontFamily: "monospace" }}>
+                  {code}
+                </p>
+                <p className="text-xs text-muted-foreground mt-1">
+                  امسح هذا الباركود لتسجيل الدخول كعامل
+                </p>
+              </div>
+            );
+          })()}
+
+          <DialogFooter className="gap-2 sm:gap-0">
+            <Button variant="outline" onClick={() => setBarcodeWorker(null)}>إغلاق</Button>
+            <Button
+              className="gap-2"
+              onClick={() => { if (barcodeWorker) printWorkerBadge(barcodeWorker); }}
+            >
+              <Barcode className="w-4 h-4" />
+              طباعة البطاقة
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

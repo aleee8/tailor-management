@@ -136,7 +136,7 @@ export default function Login() {
         </div>
 
         <div className="text-center space-y-1">
-          <p className="text-slate-500 text-xs">العمال: امسح بطاقة الباركود مباشرة</p>
+          <p className="text-slate-500 text-xs">العمال: امسح الباركود أو اكتب <span style={{ fontFamily: "Arial, sans-serif" }} className="text-slate-300 font-bold">WRK-012</span></p>
           <p className="text-slate-600 text-xs">
             كلمة المرور الافتراضية للمدير:{" "}
             <span className="text-slate-300 font-bold tracking-widest select-all" style={{ fontFamily: "Arial, sans-serif" }}>admin</span>
