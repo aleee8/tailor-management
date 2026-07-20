@@ -11,6 +11,13 @@ if (!process.env["ADMIN_PASSWORD"]) {
   console.warn("[auth] ADMIN_PASSWORD not set — using default 'admin'. Set it in Replit Secrets!");
 }
 
+/** Extract token from cookie OR Authorization: Bearer header */
+function extractToken(req: any): string | undefined {
+  const authHeader = req.headers.authorization as string | undefined;
+  if (authHeader?.startsWith("Bearer ")) return authHeader.slice(7);
+  return req.cookies?.sid as string | undefined;
+}
+
 // POST /auth/login
 router.post("/auth/login", async (req, res) => {
   const { password, workerCode } = req.body ?? {};
@@ -24,7 +31,7 @@ router.post("/auth/login", async (req, res) => {
     if (!worker || !worker.active) { res.status(404).json({ error: "العامل غير موجود أو غير نشط" }); return; }
     const token = createSession({ role: "worker", workerId: worker.id, workerName: worker.name });
     res.cookie("sid", token, { httpOnly: true, sameSite: "lax", maxAge: 24 * 60 * 60 * 1000 });
-    res.json({ role: "worker", workerId: worker.id, workerName: worker.name });
+    res.json({ role: "worker", workerId: worker.id, workerName: worker.name, token });
     return;
   }
 
@@ -33,7 +40,7 @@ router.post("/auth/login", async (req, res) => {
     if (password !== ADMIN_PASSWORD) { res.status(401).json({ error: "كلمة المرور غير صحيحة" }); return; }
     const token = createSession({ role: "admin" });
     res.cookie("sid", token, { httpOnly: true, sameSite: "lax", maxAge: 24 * 60 * 60 * 1000 });
-    res.json({ role: "admin" });
+    res.json({ role: "admin", token });
     return;
   }
 
@@ -42,15 +49,15 @@ router.post("/auth/login", async (req, res) => {
 
 // POST /auth/logout
 router.post("/auth/logout", (req, res) => {
-  const token = req.cookies?.sid;
+  const token = extractToken(req);
   if (token) deleteSession(token);
   res.clearCookie("sid");
   res.status(204).send();
 });
 
-// GET /auth/me
+// GET /auth/me — accepts cookie OR Authorization: Bearer header
 router.get("/auth/me", (req, res) => {
-  const token = req.cookies?.sid;
+  const token = extractToken(req);
   if (!token) { res.status(401).json({ error: "Not authenticated" }); return; }
   const session = getSession(token);
   if (!session) { res.clearCookie("sid"); res.status(401).json({ error: "Session expired" }); return; }

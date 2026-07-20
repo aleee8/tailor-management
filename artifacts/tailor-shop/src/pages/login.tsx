@@ -100,7 +100,10 @@ export default function Login() {
                 onChange={e => { setValue(e.target.value); setError(null); }}
                 placeholder="كلمة المرور أو امسح بطاقتك"
                 className="pr-10 h-12 text-center bg-white/10 border-white/20 text-white placeholder:text-slate-400 focus:border-primary text-base"
-                autoComplete="off"
+                autoComplete="current-password"
+                autoCorrect="off"
+                autoCapitalize="off"
+                spellCheck={false}
                 disabled={loading}
               />
             </div>
@@ -132,9 +135,13 @@ export default function Login() {
           </form>
         </div>
 
-        <p className="text-center text-slate-600 text-xs">
-          العمال: امسح بطاقة الباركود مباشرة
-        </p>
+        <div className="text-center space-y-1">
+          <p className="text-slate-500 text-xs">العمال: امسح بطاقة الباركود مباشرة</p>
+          <p className="text-slate-600 text-xs">
+            كلمة المرور الافتراضية للمدير:{" "}
+            <span className="text-slate-300 font-bold tracking-widest select-all" style={{ fontFamily: "Arial, sans-serif" }}>admin</span>
+          </p>
+        </div>
       </div>
     </div>
   );

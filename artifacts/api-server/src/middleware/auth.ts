@@ -10,6 +10,13 @@ declare global {
   }
 }
 
+/** Extract token from Authorization: Bearer header OR cookie */
+function extractToken(req: Request): string | undefined {
+  const auth = req.headers.authorization;
+  if (auth?.startsWith("Bearer ")) return auth.slice(7);
+  return req.cookies?.sid as string | undefined;
+}
+
 // Paths that need no session at all
 const PUBLIC: Array<{ method: string; path: string | RegExp }> = [
   { method: "POST", path: "/auth/login" },
@@ -20,14 +27,10 @@ const PUBLIC: Array<{ method: string; path: string | RegExp }> = [
 
 // Paths a worker session may access (their own data only)
 const WORKER_ALLOWED: Array<{ method: string; pathPattern: RegExp; checkId?: "path" | "workerIdQuery" }> = [
-  // GET /workers/:id  — must match session.workerId
   { method: "GET",   pathPattern: /^\/workers\/(\d+)$/,         checkId: "path" },
-  // GET /workers/:id/orders — must match session.workerId
   { method: "GET",   pathPattern: /^\/workers\/(\d+)\/orders$/, checkId: "path" },
-  // GET /worker-hours?workerId=X — must match session.workerId
   { method: "GET",   pathPattern: /^\/worker-hours$/,           checkId: "workerIdQuery" },
-  // PATCH /orders/:id — worker can toggle status (guarded further in route)
-  { method: "PATCH", pathPattern: /^\/orders\/\d+$/  },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+$/ },
 ];
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
@@ -38,8 +41,8 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
     return next();
   }
 
-  // ── Read session ──
-  const token = req.cookies?.sid as string | undefined;
+  // ── Read session (Bearer header takes priority over cookie) ──
+  const token = extractToken(req);
   const session = token ? getSession(token) : null;
 
   if (!session) {
