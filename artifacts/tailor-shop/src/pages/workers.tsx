@@ -130,7 +130,7 @@ function WorkerFormDialog({
           <div className="space-y-1.5">
             <Label>أجر الساعة (د.ج) — الافتراضي</Label>
             <Input
-              type="number" min="0" step="50"
+              type="number" min="0" step="any"
               value={hourlyRate}
               onChange={e => setHourlyRate(e.target.value)}
               placeholder="مثال: 500"
@@ -247,7 +247,7 @@ function LogHoursDialog({
           <div className="space-y-1.5">
             <Label>أجر الساعة (د.ج) <span className="text-destructive">*</span></Label>
             <Input
-              type="number" min="0" step="50"
+              type="number" min="0" step="any"
               value={rate}
               onChange={e => setRate(e.target.value)}
               placeholder="مثال: 500"
