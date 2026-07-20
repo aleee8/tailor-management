@@ -8,13 +8,15 @@ import {
   OrderStatus
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { formatCurrency, formatDateTime } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { Package, Clock, CheckCircle2, CheckSquare, Coins, ArrowUpRight, ArrowDownRight, AlertTriangle, ChevronLeft } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
 export default function Dashboard() {
+  const { formatCurrency } = useCurrency();
   const { data: summary, isLoading: isSummaryLoading } = useGetDashboardSummary();
   const { data: recentOrders, isLoading: isOrdersLoading } = useGetRecentOrders({ limit: 5 });
   const { data: workerStats, isLoading: isWorkersLoading } = useGetWorkerStats();

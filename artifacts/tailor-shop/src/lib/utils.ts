@@ -5,12 +5,14 @@ export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
+/** @deprecated Use useCurrency().formatCurrency() in components, or formatCurrencyWith() with explicit currency */
 export function formatCurrency(amount: number) {
-  return new Intl.NumberFormat("ar-DZ", {
-    style: "currency",
-    currency: "DZD",
-    minimumFractionDigits: 0,
-  }).format(amount).replace("د.ج.", "د.ج");
+  // Reads from localStorage so print-label and non-React contexts stay in sync
+  const currency = (localStorage.getItem("tailor_currency") ?? "LBP") as "LBP" | "USD";
+  if (currency === "USD") {
+    return `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)}`;
+  }
+  return `${new Intl.NumberFormat("ar", { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(Math.round(amount))} ل.ل`;
 }
 
 export function formatDate(dateString: string | undefined | null) {

@@ -6,7 +6,8 @@ import { ScanLine, Search, AlertCircle, Package, User, Clock, Scissors, Coins } 
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpdateOrderStatus } from "@workspace/api-client-react";
@@ -14,6 +15,7 @@ import { toast } from "sonner";
 import { getGetDashboardSummaryQueryKey, getListOrdersQueryKey } from "@workspace/api-client-react";
 
 export default function ScanBarcode() {
+  const { formatCurrency } = useCurrency();
   const [barcode, setBarcode] = React.useState("");
   const [scanQuery, setScanQuery] = React.useState("");
   const inputRef = useRef<HTMLInputElement>(null);

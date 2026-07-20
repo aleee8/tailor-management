@@ -16,13 +16,15 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 import { Wallet, Search, ArrowDownRight, CreditCard, HardHat, Clock, Trash2, CalendarDays } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
 import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getListWorkerHoursQueryKey } from "@workspace/api-client-react";
 
 export default function Payments() {
+  const { formatCurrency } = useCurrency();
   const [tab, setTab] = useState<"debt" | "expenses">("debt");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");

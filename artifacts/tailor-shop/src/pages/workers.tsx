@@ -29,7 +29,8 @@ import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 
 const SPECIALTIES = ["خياط عام", "تفصيل رجالي", "تفصيل نسائي", "تطريز", "كوي", "قصاص"];
 
@@ -166,6 +167,7 @@ function WorkerFormDialog({
 function LogHoursDialog({
   worker, open, onOpenChange,
 }: { worker: Worker | null; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { formatCurrency } = useCurrency();
   const queryClient = useQueryClient();
   const createHours = useCreateWorkerHours();
 
@@ -291,6 +293,7 @@ function LogHoursDialog({
 
 // ─── Worker Hours History (expandable) ──────────────────────────────────────
 function WorkerHoursHistory({ workerId }: { workerId: number }) {
+  const { formatCurrency } = useCurrency();
   const queryClient = useQueryClient();
   const deleteHours = useDeleteWorkerHours();
   const { data: entries, isLoading } = useListWorkerHours({ workerId });
@@ -335,6 +338,7 @@ function WorkerHoursHistory({ workerId }: { workerId: number }) {
 
 // ─── Main Page ───────────────────────────────────────────────────────────────
 export default function Workers() {
+  const { formatCurrency } = useCurrency();
   const { data: workers, isLoading } = useListWorkers();
   const { data: stats } = useGetWorkerStats();
 

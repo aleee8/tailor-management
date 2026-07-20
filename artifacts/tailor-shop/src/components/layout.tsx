@@ -14,6 +14,7 @@ import {
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import { useCurrency, type Currency } from "@/lib/currency";
 
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -24,6 +25,34 @@ const NAV_ITEMS = [
   { href: "/reports", label: "التقارير", icon: BarChart3 },
   { href: "/scan", label: "مسح الباركود", icon: ScanLine },
 ];
+
+const CURRENCIES: { value: Currency; label: string; sub: string }[] = [
+  { value: "LBP", label: "ل.ل", sub: "ليرة لبنانية" },
+  { value: "USD", label: "$", sub: "دولار أمريكي" },
+];
+
+function CurrencyToggle() {
+  const { currency, setCurrency } = useCurrency();
+  return (
+    <div className="flex rounded-lg overflow-hidden border border-sidebar-border">
+      {CURRENCIES.map((c) => (
+        <button
+          key={c.value}
+          onClick={() => setCurrency(c.value)}
+          className={cn(
+            "flex-1 py-1.5 text-xs font-bold transition-colors",
+            currency === c.value
+              ? "bg-sidebar-primary text-sidebar-primary-foreground"
+              : "text-sidebar-foreground/60 hover:bg-sidebar-accent/50"
+          )}
+          title={c.sub}
+        >
+          {c.label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 function SidebarContent({ currentLocation, onNavigate }: { currentLocation: string, onNavigate?: () => void }) {
   return (
@@ -60,7 +89,8 @@ function SidebarContent({ currentLocation, onNavigate }: { currentLocation: stri
         })}
       </nav>
 
-      <div className="p-4 border-t border-sidebar-border">
+      <div className="p-4 border-t border-sidebar-border space-y-3">
+        <CurrencyToggle />
         <div className="text-xs text-sidebar-foreground/50 text-center">
           الإصدار 1.0.0
         </div>

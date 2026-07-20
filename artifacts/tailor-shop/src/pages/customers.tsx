@@ -9,7 +9,8 @@ import { Label } from "@/components/ui/label";
 import { Search, Plus, Phone, User, Package, Coins, CalendarDays, ChevronRight, Pencil } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
-import { formatCurrency, formatDate } from "@/lib/utils";
+import { formatDate } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 import { Badge } from "@/components/ui/badge";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -17,6 +18,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "
 import { toast } from "sonner";
 
 function CustomerDetails({ customerId, open, onOpenChange }: { customerId: number | null, open: boolean, onOpenChange: (o: boolean) => void }) {
+  const { formatCurrency } = useCurrency();
   const { data: orders, isLoading } = useGetCustomerOrders(customerId as number, { 
     query: { enabled: !!customerId && open } as any 
   });
@@ -187,6 +189,7 @@ function AddCustomerDialog({ open, onOpenChange }: { open: boolean, onOpenChange
 }
 
 export default function Customers() {
+  const { formatCurrency } = useCurrency();
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);

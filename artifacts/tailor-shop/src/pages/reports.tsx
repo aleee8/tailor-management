@@ -6,7 +6,7 @@ import {
 } from "@workspace/api-client-react";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { formatCurrency } from "@/lib/utils";
+import { useCurrency } from "@/lib/currency";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 
@@ -14,6 +14,7 @@ const COLORS = ['#eab308', '#3b82f6', '#10b981', '#64748b'];
 const STATUS_NAMES = ['معلقة', 'قيد التنفيذ', 'جاهزة', 'تم التسليم'];
 
 export default function Reports() {
+  const { formatCurrency } = useCurrency();
   const { data: dailyReport, isLoading: isDailyLoading } = useGetDailyReport({ days: 14 });
   const { data: statusBreakdown, isLoading: isStatusLoading } = useGetStatusBreakdown();
   const { data: topCustomers, isLoading: isCustomersLoading } = useGetTopCustomers({ limit: 5 });
