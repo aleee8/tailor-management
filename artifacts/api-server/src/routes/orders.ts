@@ -168,6 +168,15 @@ router.get("/orders/:id", async (req, res) => {
 router.patch("/orders/:id", async (req, res) => {
   try {
     const { id } = UpdateOrderParams.parse(req.params);
+    // Workers may only update status
+    if ((req as any).sessionData?.role === "worker") {
+      const { status } = req.body ?? {};
+      if (!status) { res.status(403).json({ error: "العمال لا يمكنهم تعديل هذا الحقل" }); return; }
+      const [order] = await db.update(ordersTable).set({ status }).where(eq(ordersTable.id, id)).returning();
+      if (!order) { res.status(404).json({ error: "Not found" }); return; }
+      res.json(mapOrder(order, null, null, null));
+      return;
+    }
     const body = UpdateOrderBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
     const { price, paidAmount, ...rest } = body.data;

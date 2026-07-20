@@ -13,10 +13,11 @@ import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HardHat, Package, Clock, CheckCircle2, RotateCcw, AlertCircle, CalendarDays } from "lucide-react";
+import { HardHat, Package, Clock, CheckCircle2, RotateCcw, AlertCircle, CalendarDays, LogOut } from "lucide-react";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
 
 /**
  * بوابة العامل — صفحة بسيطة يفتحها العامل بمسح باركود بطاقته.
@@ -26,6 +27,7 @@ export default function WorkerPortal() {
   const [, params] = useRoute("/worker/:id");
   const workerId = parseInt(params?.id ?? "0", 10);
   const queryClient = useQueryClient();
+  const { logout } = useAuth();
 
   const { data: worker, isLoading: workerLoading, isError } = useGetWorker(workerId, {
     query: { enabled: workerId > 0, retry: false } as any,
@@ -93,6 +95,14 @@ export default function WorkerPortal() {
           <Badge variant="secondary" className="text-sm shrink-0">
             {activeOrders.length} طلبية
           </Badge>
+          <Button
+            variant="ghost" size="icon"
+            className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 shrink-0"
+            onClick={async () => { await logout(); window.location.href = "/login"; }}
+            title="خروج"
+          >
+            <LogOut className="w-5 h-5" />
+          </Button>
         </div>
       </div>
 

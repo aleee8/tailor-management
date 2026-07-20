@@ -9,12 +9,14 @@ import {
   BarChart3, 
   ScanLine,
   Menu,
-  Scissors
+  Scissors,
+  LogOut
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useCurrency, type Currency } from "@/lib/currency";
+import { useAuth } from "@/lib/auth";
 
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -51,6 +53,19 @@ function CurrencyToggle() {
         </button>
       ))}
     </div>
+  );
+}
+
+function LogoutButton() {
+  const { logout } = useAuth();
+  return (
+    <button
+      onClick={async () => { await logout(); window.location.href = "/login"; }}
+      className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
+    >
+      <LogOut className="w-4 h-4" />
+      تسجيل الخروج
+    </button>
   );
 }
 
@@ -91,6 +106,7 @@ function SidebarContent({ currentLocation, onNavigate }: { currentLocation: stri
 
       <div className="p-4 border-t border-sidebar-border space-y-3">
         <CurrencyToggle />
+        <LogoutButton />
         <div className="text-xs text-sidebar-foreground/50 text-center">
           الإصدار 1.0.0
         </div>
