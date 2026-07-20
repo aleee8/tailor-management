@@ -4,18 +4,22 @@ export type Currency = "LBP" | "USD";
 
 const STORAGE_KEY = "tailor_currency";
 
+/** Exchange rate: 1 USD = 90,000 LBP. DB stores amounts in USD. */
+export const USD_TO_LBP = 90_000;
+
 export function formatCurrencyWith(amount: number, currency: Currency): string {
   if (currency === "USD") {
-    return `$${new Intl.NumberFormat("en-US", {
+    return `${new Intl.NumberFormat("en-US", {
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(amount)}`;
   }
-  // LBP — Lebanese Pound
+  // LBP — multiply by exchange rate
+  const lbp = Math.round(amount * USD_TO_LBP);
   return `${new Intl.NumberFormat("ar", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(Math.round(amount))} ل.ل`;
+  }).format(lbp)} ل.ل`;
 }
 
 export const CURRENCY_LABELS: Record<Currency, string> = {
