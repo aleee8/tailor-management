@@ -81,6 +81,8 @@ router.patch("/workers/:id", async (req, res) => {
 router.delete("/workers/:id", async (req, res) => {
   try {
     const { id } = DeleteWorkerParams.parse(req.params);
+    // nullify workerId on related orders first to avoid FK violation
+    await db.update(ordersTable).set({ workerId: null }).where(eq(ordersTable.workerId, id));
     await db.delete(workersTable).where(eq(workersTable.id, id));
     res.status(204).send();
   } catch (err) {

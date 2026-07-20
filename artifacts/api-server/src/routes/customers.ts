@@ -112,6 +112,8 @@ router.patch("/customers/:id", async (req, res) => {
 router.delete("/customers/:id", async (req, res) => {
   try {
     const { id } = DeleteCustomerParams.parse(req.params);
+    // nullify customerId on related orders first to avoid FK violation
+    await db.update(ordersTable).set({ customerId: null }).where(eq(ordersTable.customerId, id));
     await db.delete(customersTable).where(eq(customersTable.id, id));
     res.status(204).send();
   } catch (err) {
