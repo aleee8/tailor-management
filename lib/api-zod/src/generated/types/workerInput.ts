@@ -12,4 +12,5 @@ export interface WorkerInput {
   phone?: string;
   specialty?: string;
   active?: boolean;
+  hourlyRate?: number;
 }

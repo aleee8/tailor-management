@@ -15,6 +15,8 @@ export interface Worker {
   specialty?: string | null;
   active: boolean;
   /** @nullable */
+  hourlyRate?: number | null;
+  /** @nullable */
   currentOrdersCount?: number | null;
   createdAt: string;
 }

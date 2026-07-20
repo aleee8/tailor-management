@@ -46,6 +46,8 @@ export interface Worker {
   specialty?: string | null;
   active: boolean;
   /** @nullable */
+  hourlyRate?: number | null;
+  /** @nullable */
   currentOrdersCount?: number | null;
   createdAt: string;
 }
@@ -56,6 +58,7 @@ export interface WorkerInput {
   phone?: string;
   specialty?: string;
   active?: boolean;
+  hourlyRate?: number;
 }
 
 export interface WorkerUpdate {
@@ -63,6 +66,7 @@ export interface WorkerUpdate {
   phone?: string;
   specialty?: string;
   active?: boolean;
+  hourlyRate?: number;
 }
 
 export type OrderStatus = typeof OrderStatus[keyof typeof OrderStatus];
@@ -152,6 +156,31 @@ export interface OrderStatusUpdate {
   workerId?: number;
 }
 
+export interface WorkerHoursEntry {
+  id: number;
+  workerId: number;
+  workerName: string;
+  date: string;
+  fromTime: string;
+  toTime: string;
+  hoursWorked: number;
+  hourlyRate: number;
+  amount: number;
+  /** @nullable */
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface WorkerHoursInput {
+  workerId: number;
+  date: string;
+  fromTime: string;
+  toTime: string;
+  /** @minimum 0 */
+  hourlyRate: number;
+  notes?: string;
+}
+
 export interface Payment {
   id: number;
   orderId: number;
@@ -212,6 +241,12 @@ export type ListCustomersParams = {
  * Search by name or phone
  */
 search?: string;
+};
+
+export type ListWorkerHoursParams = {
+workerId?: number;
+dateFrom?: string;
+dateTo?: string;
 };
 
 export type ListOrdersParams = {

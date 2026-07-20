@@ -149,6 +149,7 @@ export const ListWorkersResponseItem = zod.object({
   "phone": zod.string().nullish(),
   "specialty": zod.string().nullish(),
   "active": zod.boolean(),
+  "hourlyRate": zod.number().nullish(),
   "currentOrdersCount": zod.number().nullish(),
   "createdAt": zod.string()
 })
@@ -165,7 +166,8 @@ export const CreateWorkerBody = zod.object({
   "name": zod.string().min(1),
   "phone": zod.string().optional(),
   "specialty": zod.string().optional(),
-  "active": zod.boolean().optional()
+  "active": zod.boolean().optional(),
+  "hourlyRate": zod.number().optional()
 })
 
 export const CreateWorkerResponse = zod.object({
@@ -174,6 +176,7 @@ export const CreateWorkerResponse = zod.object({
   "phone": zod.string().nullish(),
   "specialty": zod.string().nullish(),
   "active": zod.boolean(),
+  "hourlyRate": zod.number().nullish(),
   "currentOrdersCount": zod.number().nullish(),
   "createdAt": zod.string()
 })
@@ -192,6 +195,7 @@ export const GetWorkerResponse = zod.object({
   "phone": zod.string().nullish(),
   "specialty": zod.string().nullish(),
   "active": zod.boolean(),
+  "hourlyRate": zod.number().nullish(),
   "currentOrdersCount": zod.number().nullish(),
   "createdAt": zod.string()
 })
@@ -208,7 +212,8 @@ export const UpdateWorkerBody = zod.object({
   "name": zod.string().optional(),
   "phone": zod.string().optional(),
   "specialty": zod.string().optional(),
-  "active": zod.boolean().optional()
+  "active": zod.boolean().optional(),
+  "hourlyRate": zod.number().optional()
 })
 
 export const UpdateWorkerResponse = zod.object({
@@ -217,6 +222,7 @@ export const UpdateWorkerResponse = zod.object({
   "phone": zod.string().nullish(),
   "specialty": zod.string().nullish(),
   "active": zod.boolean(),
+  "hourlyRate": zod.number().nullish(),
   "currentOrdersCount": zod.number().nullish(),
   "createdAt": zod.string()
 })
@@ -257,6 +263,72 @@ export const GetWorkerOrdersResponseItem = zod.object({
   "createdAt": zod.string()
 })
 export const GetWorkerOrdersResponse = zod.array(GetWorkerOrdersResponseItem)
+
+
+/**
+ * @summary List worker hour entries
+ */
+export const ListWorkerHoursQueryParams = zod.object({
+  "workerId": zod.coerce.number().optional(),
+  "dateFrom": zod.coerce.string().optional(),
+  "dateTo": zod.coerce.string().optional()
+})
+
+export const ListWorkerHoursResponseItem = zod.object({
+  "id": zod.number(),
+  "workerId": zod.number(),
+  "workerName": zod.string(),
+  "date": zod.string(),
+  "fromTime": zod.string(),
+  "toTime": zod.string(),
+  "hoursWorked": zod.number(),
+  "hourlyRate": zod.number(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+export const ListWorkerHoursResponse = zod.array(ListWorkerHoursResponseItem)
+
+
+/**
+ * @summary Record work hours for a worker
+ */
+export const createWorkerHoursBodyHourlyRateMin = 0;
+
+
+
+export const CreateWorkerHoursBody = zod.object({
+  "workerId": zod.number(),
+  "date": zod.string(),
+  "fromTime": zod.string(),
+  "toTime": zod.string(),
+  "hourlyRate": zod.number().min(createWorkerHoursBodyHourlyRateMin),
+  "notes": zod.string().optional()
+})
+
+export const CreateWorkerHoursResponse = zod.object({
+  "id": zod.number(),
+  "workerId": zod.number(),
+  "workerName": zod.string(),
+  "date": zod.string(),
+  "fromTime": zod.string(),
+  "toTime": zod.string(),
+  "hoursWorked": zod.number(),
+  "hourlyRate": zod.number(),
+  "amount": zod.number(),
+  "notes": zod.string().nullish(),
+  "createdAt": zod.string()
+})
+
+
+/**
+ * @summary Delete a worker hours entry
+ */
+export const DeleteWorkerHoursParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const DeleteWorkerHoursResponse = zod.void()
 
 
 /**

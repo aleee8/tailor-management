@@ -31,6 +31,7 @@ import type {
   HealthStatus,
   ListCustomersParams,
   ListOrdersParams,
+  ListWorkerHoursParams,
   Order,
   OrderInput,
   OrderStatusUpdate,
@@ -40,6 +41,8 @@ import type {
   StatusBreakdown,
   TopCustomer,
   Worker,
+  WorkerHoursEntry,
+  WorkerHoursInput,
   WorkerInput,
   WorkerStat,
   WorkerUpdate
@@ -1045,6 +1048,232 @@ export function useGetWorkerOrders<TData = Awaited<ReturnType<typeof getWorkerOr
 
 
 
+
+export const getListWorkerHoursUrl = (params?: ListWorkerHoursParams,) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : String(value))
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0 ? `/api/worker-hours?${stringifiedParams}` : `/api/worker-hours`
+}
+
+/**
+ * @summary List worker hour entries
+ */
+export const listWorkerHours = async (params?: ListWorkerHoursParams, options?: RequestInit): Promise<WorkerHoursEntry[]> => {
+
+  return customFetch<WorkerHoursEntry[]>(getListWorkerHoursUrl(params),
+  {
+    ...options,
+    method: 'GET'
+
+
+  }
+);}
+
+
+
+
+
+export const getListWorkerHoursQueryKey = (params?: ListWorkerHoursParams,) => {
+    return [
+    `/api/worker-hours`, ...(params ? [params] : [])
+    ] as const;
+    }
+
+
+export const getListWorkerHoursQueryOptions = <TData = Awaited<ReturnType<typeof listWorkerHours>>, TError = ErrorType<unknown>>(params?: ListWorkerHoursParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listWorkerHours>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+) => {
+
+const {query: queryOptions, request: requestOptions} = options ?? {};
+
+  const queryKey =  queryOptions?.queryKey ?? getListWorkerHoursQueryKey(params);
+
+
+
+    const queryFn: QueryFunction<Awaited<ReturnType<typeof listWorkerHours>>> = ({ signal }) => listWorkerHours(params, { signal, ...requestOptions });
+
+
+
+
+
+   return  { queryKey, queryFn, ...queryOptions} as UseQueryOptions<Awaited<ReturnType<typeof listWorkerHours>>, TError, TData> & { queryKey: QueryKey }
+}
+
+export type ListWorkerHoursQueryResult = NonNullable<Awaited<ReturnType<typeof listWorkerHours>>>
+export type ListWorkerHoursQueryError = ErrorType<unknown>
+
+
+/**
+ * @summary List worker hour entries
+ */
+
+export function useListWorkerHours<TData = Awaited<ReturnType<typeof listWorkerHours>>, TError = ErrorType<unknown>>(
+ params?: ListWorkerHoursParams, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof listWorkerHours>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+
+ ):  UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getListWorkerHoursQueryOptions(params,options)
+
+  const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+
+
+
+
+
+export const getCreateWorkerHoursUrl = () => {
+
+
+
+
+  return `/api/worker-hours`
+}
+
+/**
+ * @summary Record work hours for a worker
+ */
+export const createWorkerHours = async (workerHoursInput: WorkerHoursInput, options?: RequestInit): Promise<WorkerHoursEntry> => {
+
+  return customFetch<WorkerHoursEntry>(getCreateWorkerHoursUrl(),
+  {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(workerHoursInput)
+  }
+);}
+
+
+
+
+
+export const getCreateWorkerHoursMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWorkerHours>>, TError,{data: BodyType<WorkerHoursInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof createWorkerHours>>, TError,{data: BodyType<WorkerHoursInput>}, TContext> => {
+
+const mutationKey = ['createWorkerHours'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof createWorkerHours>>, {data: BodyType<WorkerHoursInput>}> = (props) => {
+          const {data} = props ?? {};
+
+          return  createWorkerHours(data,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type CreateWorkerHoursMutationResult = NonNullable<Awaited<ReturnType<typeof createWorkerHours>>>
+    export type CreateWorkerHoursMutationBody = BodyType<WorkerHoursInput>
+    export type CreateWorkerHoursMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Record work hours for a worker
+ */
+export const useCreateWorkerHours = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof createWorkerHours>>, TError,{data: BodyType<WorkerHoursInput>}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof createWorkerHours>>,
+        TError,
+        {data: BodyType<WorkerHoursInput>},
+        TContext
+      > => {
+      return useMutation(getCreateWorkerHoursMutationOptions(options));
+    }
+
+export const getDeleteWorkerHoursUrl = (id: number,) => {
+
+
+
+
+  return `/api/worker-hours/${id}`
+}
+
+/**
+ * @summary Delete a worker hours entry
+ */
+export const deleteWorkerHours = async (id: number, options?: RequestInit): Promise<void> => {
+
+  return customFetch<void>(getDeleteWorkerHoursUrl(id),
+  {
+    ...options,
+    method: 'DELETE'
+
+
+  }
+);}
+
+
+
+
+
+export const getDeleteWorkerHoursMutationOptions = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWorkerHours>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+): UseMutationOptions<Awaited<ReturnType<typeof deleteWorkerHours>>, TError,{id: number}, TContext> => {
+
+const mutationKey = ['deleteWorkerHours'];
+const {mutation: mutationOptions, request: requestOptions} = options ?
+      options.mutation && 'mutationKey' in options.mutation && options.mutation.mutationKey ?
+      options
+      : {...options, mutation: {...options.mutation, mutationKey}}
+      : {mutation: { mutationKey, }, request: undefined};
+
+
+
+
+      const mutationFn: MutationFunction<Awaited<ReturnType<typeof deleteWorkerHours>>, {id: number}> = (props) => {
+          const {id} = props ?? {};
+
+          return  deleteWorkerHours(id,requestOptions)
+        }
+
+
+
+
+
+
+  return  { mutationFn, ...mutationOptions }}
+
+    export type DeleteWorkerHoursMutationResult = NonNullable<Awaited<ReturnType<typeof deleteWorkerHours>>>
+
+    export type DeleteWorkerHoursMutationError = ErrorType<unknown>
+
+    /**
+ * @summary Delete a worker hours entry
+ */
+export const useDeleteWorkerHours = <TError = ErrorType<unknown>,
+    TContext = unknown>(options?: { mutation?:UseMutationOptions<Awaited<ReturnType<typeof deleteWorkerHours>>, TError,{id: number}, TContext>, request?: SecondParameter<typeof customFetch>}
+ ): UseMutationResult<
+        Awaited<ReturnType<typeof deleteWorkerHours>>,
+        TError,
+        {id: number},
+        TContext
+      > => {
+      return useMutation(getDeleteWorkerHoursMutationOptions(options));
+    }
 
 export const getListOrdersUrl = (params?: ListOrdersParams,) => {
   const normalizedParams = new URLSearchParams();

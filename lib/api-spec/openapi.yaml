@@ -263,6 +263,67 @@ paths:
                 items:
                   $ref: "#/components/schemas/Order"
 
+  # --- WORKER HOURS ---
+  /worker-hours:
+    get:
+      operationId: listWorkerHours
+      tags: [workers]
+      summary: List worker hour entries
+      parameters:
+        - in: query
+          name: workerId
+          schema:
+            type: integer
+        - in: query
+          name: dateFrom
+          schema:
+            type: string
+        - in: query
+          name: dateTo
+          schema:
+            type: string
+      responses:
+        "200":
+          description: List of worker hour entries
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/WorkerHoursEntry"
+    post:
+      operationId: createWorkerHours
+      tags: [workers]
+      summary: Record work hours for a worker
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/WorkerHoursInput"
+      responses:
+        "201":
+          description: Created
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/WorkerHoursEntry"
+
+  /worker-hours/{id}:
+    delete:
+      operationId: deleteWorkerHours
+      tags: [workers]
+      summary: Delete a worker hours entry
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "204":
+          description: Deleted
+
   # --- ORDERS ---
   /orders:
     get:
@@ -649,6 +710,8 @@ components:
           type: ["string", "null"]
         active:
           type: boolean
+        hourlyRate:
+          type: ["number", "null"]
         currentOrdersCount:
           type: ["integer", "null"]
         createdAt:
@@ -667,6 +730,8 @@ components:
           type: string
         active:
           type: boolean
+        hourlyRate:
+          type: number
 
     WorkerUpdate:
       type: object
@@ -679,6 +744,8 @@ components:
           type: string
         active:
           type: boolean
+        hourlyRate:
+          type: number
 
     # --- ORDER SCHEMAS ---
     Order:
@@ -773,6 +840,52 @@ components:
           enum: [pending, in_progress, ready, delivered]
         workerId:
           type: integer
+
+    # --- WORKER HOURS SCHEMAS ---
+    WorkerHoursEntry:
+      type: object
+      required: [id, workerId, workerName, date, fromTime, toTime, hoursWorked, hourlyRate, amount, createdAt]
+      properties:
+        id:
+          type: integer
+        workerId:
+          type: integer
+        workerName:
+          type: string
+        date:
+          type: string
+        fromTime:
+          type: string
+        toTime:
+          type: string
+        hoursWorked:
+          type: number
+        hourlyRate:
+          type: number
+        amount:
+          type: number
+        notes:
+          type: ["string", "null"]
+        createdAt:
+          type: string
+
+    WorkerHoursInput:
+      type: object
+      required: [workerId, date, fromTime, toTime, hourlyRate]
+      properties:
+        workerId:
+          type: integer
+        date:
+          type: string
+        fromTime:
+          type: string
+        toTime:
+          type: string
+        hourlyRate:
+          type: number
+          minimum: 0
+        notes:
+          type: string
 
     # --- PAYMENT SCHEMAS ---
     Payment:

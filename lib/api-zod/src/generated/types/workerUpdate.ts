@@ -11,4 +11,5 @@ export interface WorkerUpdate {
   phone?: string;
   specialty?: string;
   active?: boolean;
+  hourlyRate?: number;
 }
