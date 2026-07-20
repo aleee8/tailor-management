@@ -30,7 +30,7 @@ const WORKER_ALLOWED: Array<{ method: string; pathPattern: RegExp; checkId?: "pa
   { method: "GET",   pathPattern: /^\/workers\/(\d+)$/,         checkId: "path" },
   { method: "GET",   pathPattern: /^\/workers\/(\d+)\/orders$/, checkId: "path" },
   { method: "GET",   pathPattern: /^\/worker-hours$/,           checkId: "workerIdQuery" },
-  { method: "PATCH", pathPattern: /^\/orders\/\d+$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/status$/ },
 ];
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
