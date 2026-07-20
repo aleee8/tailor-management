@@ -118,6 +118,70 @@ export function printOrderLabel(order: Order) {
   win.document.close();
 }
 
+/** باركود بطاقة العامل — الصيغة: WRK-001 */
+export function workerBarcode(workerId: number): string {
+  return `WRK-${String(workerId).padStart(3, "0")}`;
+}
+
+/** Opens a print window with the worker's badge (name + barcode). */
+export function printWorkerBadge(worker: { id: number; name: string; specialty?: string | null }) {
+  const code = workerBarcode(worker.id);
+  const win = window.open("", "_blank", "width=420,height=500");
+  if (!win) return;
+
+  win.document.write(`<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+  <meta charset="utf-8"/>
+  <title>بطاقة العامل ${worker.name}</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com"/>
+  <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"/>
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    @page { size: A6 landscape; margin: 8mm; }
+    body {
+      font-family: 'Noto Sans Arabic', Arial, sans-serif;
+      background: white;
+      color: black;
+      padding: 6mm;
+      text-align: center;
+    }
+    .shop-name {
+      font-size: 12pt;
+      font-weight: bold;
+      border-bottom: 2px solid black;
+      padding-bottom: 2mm;
+      margin-bottom: 4mm;
+    }
+    .worker-name { font-size: 20pt; font-weight: bold; margin-bottom: 1mm; }
+    .specialty { font-size: 11pt; color: #555; margin-bottom: 5mm; }
+    .barcode {
+      font-family: 'Libre Barcode 39 Text', monospace;
+      font-size: 54pt;
+      line-height: 1;
+      letter-spacing: 2px;
+      display: block;
+    }
+    .code { font-size: 13pt; font-weight: bold; letter-spacing: 4px; margin-top: 2mm; font-family: monospace; }
+  </style>
+</head>
+<body>
+  <div class="shop-name">محل الخياطة — بطاقة عامل</div>
+  <div class="worker-name">${worker.name}</div>
+  <div class="specialty">${worker.specialty || "خياط عام"}</div>
+  <span class="barcode">*${code}*</span>
+  <div class="code">${code}</div>
+  <script>
+    document.fonts.ready.then(function() {
+      window.print();
+      window.close();
+    });
+  </script>
+</body>
+</html>`);
+  win.document.close();
+}
+
 /** Kept for backward compat – renders nothing (print handled via printOrderLabel). */
 export function PrintLabel(_props: { order: unknown }) {
   return null;

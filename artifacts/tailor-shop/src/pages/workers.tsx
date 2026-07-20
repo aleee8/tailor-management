@@ -21,8 +21,9 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import {
-  HardHat, Plus, Scissors, CheckCircle2, Pencil, Clock, Trash2, ChevronDown, ChevronUp,
+  HardHat, Plus, Scissors, CheckCircle2, Pencil, Clock, Trash2, ChevronDown, ChevronUp, Barcode,
 } from "lucide-react";
+import { printWorkerBadge } from "@/components/print-label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
@@ -430,6 +431,14 @@ export default function Workers() {
                         </div>
                       </div>
                       <div className="flex items-center gap-1">
+                        <Button
+                          variant="ghost" size="icon"
+                          className="h-7 w-7 text-muted-foreground hover:text-primary"
+                          onClick={() => printWorkerBadge(worker)}
+                          title="طباعة بطاقة الباركود"
+                        >
+                          <Barcode className="w-3.5 h-3.5" />
+                        </Button>
                         <Button
                           variant="ghost" size="icon"
                           className="h-7 w-7 text-muted-foreground hover:text-primary"

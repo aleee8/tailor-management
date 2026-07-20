@@ -1,4 +1,5 @@
 import React, { useRef, useEffect } from "react";
+import { useLocation } from "wouter";
 import { useScanOrderBarcode, OrderStatus } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
@@ -12,7 +13,7 @@ import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpdateOrderStatus } from "@workspace/api-client-react";
 import { toast } from "sonner";
-import { getGetDashboardSummaryQueryKey, getListOrdersQueryKey } from "@workspace/api-client-react";
+import { getGetDashboardSummaryQueryKey, getListOrdersQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 
 export default function ScanBarcode() {
   const { formatCurrency } = useCurrency();
@@ -20,6 +21,7 @@ export default function ScanBarcode() {
   const [scanQuery, setScanQuery] = React.useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
+  const [, navigate] = useLocation();
 
   const { data: order, isLoading, error, isError } = useScanOrderBarcode(scanQuery, {
     query: {
@@ -44,10 +46,16 @@ export default function ScanBarcode() {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (barcode.trim()) {
-      setScanQuery(barcode.trim());
-      setBarcode("");
+    const code = barcode.trim();
+    if (!code) return;
+    // باركود العامل (WRK-001) → فتح بوابة العامل
+    const workerMatch = code.match(/^WRK-?0*(\d+)$/i);
+    if (workerMatch) {
+      navigate(`/worker/${workerMatch[1]}`);
+      return;
     }
+    setScanQuery(code);
+    setBarcode("");
   };
 
   const handleStatusChange = (orderId: number, newStatus: OrderStatus) => {
@@ -57,7 +65,7 @@ export default function ScanBarcode() {
         onSuccess: () => {
           toast.success("تم تحديث حالة الطلبية بنجاح");
           // Re-fetch the scanned order to update UI
-          queryClient.invalidateQueries({ queryKey: ["/api/orders/scan", scanQuery] });
+          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
           queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
         },
@@ -75,7 +83,7 @@ export default function ScanBarcode() {
           <ScanLine className="w-10 h-10" />
         </div>
         <h1 className="text-3xl font-bold tracking-tight">مسح الباركود</h1>
-        <p className="text-muted-foreground">امسح الباركود أو أدخل رقم الطلبية يدوياً</p>
+        <p className="text-muted-foreground">امسح باركود الطلبية أو بطاقة العامل</p>
       </div>
 
       <Card className="border-2 border-primary/20 shadow-lg relative overflow-hidden">

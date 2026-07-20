@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, workersTable, ordersTable } from "@workspace/db";
+import { db, workersTable, ordersTable, workerHoursTable } from "@workspace/db";
 import { eq, sql, desc } from "drizzle-orm";
 import {
   CreateWorkerBody,
@@ -37,7 +37,11 @@ router.post("/workers", async (req, res) => {
   try {
     const body = CreateWorkerBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
-    const [worker] = await db.insert(workersTable).values(body.data).returning();
+    const { hourlyRate, ...rest } = body.data;
+    const [worker] = await db.insert(workersTable).values({
+      ...rest,
+      ...(hourlyRate !== undefined ? { hourlyRate: String(hourlyRate) } : {}),
+    }).returning();
     res.status(201).json({ ...worker, createdAt: worker.createdAt.toISOString(), currentOrdersCount: 0 });
   } catch (err) {
     req.log.error({ err }, "Error creating worker");
@@ -68,7 +72,11 @@ router.patch("/workers/:id", async (req, res) => {
     const { id } = UpdateWorkerParams.parse(req.params);
     const body = UpdateWorkerBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
-    const [worker] = await db.update(workersTable).set(body.data).where(eq(workersTable.id, id)).returning();
+    const { hourlyRate, ...rest } = body.data;
+    const [worker] = await db.update(workersTable).set({
+      ...rest,
+      ...(hourlyRate !== undefined ? { hourlyRate: String(hourlyRate) } : {}),
+    }).where(eq(workersTable.id, id)).returning();
     if (!worker) { res.status(404).json({ error: "Not found" }); return; }
     res.json({ ...worker, createdAt: worker.createdAt.toISOString(), currentOrdersCount: 0 });
   } catch (err) {
@@ -81,9 +89,12 @@ router.patch("/workers/:id", async (req, res) => {
 router.delete("/workers/:id", async (req, res) => {
   try {
     const { id } = DeleteWorkerParams.parse(req.params);
-    // nullify workerId on related orders first to avoid FK violation
-    await db.update(ordersTable).set({ workerId: null }).where(eq(ordersTable.workerId, id));
-    await db.delete(workersTable).where(eq(workersTable.id, id));
+    // remove/detach dependents first to avoid FK violations (transactional)
+    await db.transaction(async (tx) => {
+      await tx.update(ordersTable).set({ workerId: null }).where(eq(ordersTable.workerId, id));
+      await tx.delete(workerHoursTable).where(eq(workerHoursTable.workerId, id));
+      await tx.delete(workersTable).where(eq(workersTable.id, id));
+    });
     res.status(204).send();
   } catch (err) {
     req.log.error({ err }, "Error deleting worker");

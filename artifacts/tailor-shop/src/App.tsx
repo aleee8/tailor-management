@@ -13,6 +13,7 @@ import Workers from '@/pages/workers';
 import Payments from '@/pages/payments';
 import Reports from '@/pages/reports';
 import ScanBarcode from '@/pages/scan';
+import WorkerPortal from '@/pages/worker-portal';
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -25,18 +26,24 @@ const queryClient = new QueryClient({
 
 function Router() {
   return (
-    <Layout>
-      <Switch>
-        <Route path="/" component={Dashboard} />
-        <Route path="/orders" component={Orders} />
-        <Route path="/customers" component={Customers} />
-        <Route path="/workers" component={Workers} />
-        <Route path="/payments" component={Payments} />
-        <Route path="/reports" component={Reports} />
-        <Route path="/scan" component={ScanBarcode} />
-        <Route component={NotFound} />
-      </Switch>
-    </Layout>
+    <Switch>
+      {/* بوابة العامل — بدون القائمة الجانبية */}
+      <Route path="/worker/:id" component={WorkerPortal} />
+      <Route>
+        <Layout>
+          <Switch>
+            <Route path="/" component={Dashboard} />
+            <Route path="/orders" component={Orders} />
+            <Route path="/customers" component={Customers} />
+            <Route path="/workers" component={Workers} />
+            <Route path="/payments" component={Payments} />
+            <Route path="/reports" component={Reports} />
+            <Route path="/scan" component={ScanBarcode} />
+            <Route component={NotFound} />
+          </Switch>
+        </Layout>
+      </Route>
+    </Switch>
   );
 }
 
