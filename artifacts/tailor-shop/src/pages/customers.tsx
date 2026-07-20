@@ -1,15 +1,20 @@
 import React, { useState } from "react";
-import { useListCustomers, useGetCustomerOrders, Customer } from "@workspace/api-client-react";
+import { useListCustomers, useGetCustomerOrders, useUpdateCustomer, useCreateCustomer, Customer } from "@workspace/api-client-react";
+import { getListCustomersQueryKey } from "@workspace/api-client-react";
+import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Search, Plus, Phone, User, Package, Coins, CalendarDays, ChevronRight } from "lucide-react";
+import { Label } from "@/components/ui/label";
+import { Search, Plus, Phone, User, Package, Coins, CalendarDays, ChevronRight, Pencil } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { formatCurrency, formatDate } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from "@/components/ui/dialog";
+import { toast } from "sonner";
 
 function CustomerDetails({ customerId, open, onOpenChange }: { customerId: number | null, open: boolean, onOpenChange: (o: boolean) => void }) {
   const { data: orders, isLoading } = useGetCustomerOrders(customerId as number, { 
@@ -74,10 +79,119 @@ function CustomerDetails({ customerId, open, onOpenChange }: { customerId: numbe
   );
 }
 
+function EditCustomerDialog({ customer, open, onOpenChange }: { customer: Customer | null, open: boolean, onOpenChange: (o: boolean) => void }) {
+  const queryClient = useQueryClient();
+  const updateCustomer = useUpdateCustomer();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+
+  React.useEffect(() => {
+    if (customer) {
+      setName(customer.name);
+      setPhone(customer.phone || "");
+    }
+  }, [customer]);
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!customer) return;
+    if (!name.trim()) { toast.error("يرجى إدخال اسم الزبون"); return; }
+    updateCustomer.mutate(
+      { id: customer.id, data: { name: name.trim(), phone: phone.trim() || undefined } },
+      {
+        onSuccess: () => {
+          toast.success("تم تحديث بيانات الزبون");
+          queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+          onOpenChange(false);
+        },
+        onError: () => toast.error("حدث خطأ أثناء تحديث الزبون"),
+      }
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm" dir="rtl">
+        <DialogHeader>
+          <DialogTitle>تعديل بيانات الزبون</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSave} className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <Label>الاسم <span className="text-destructive">*</span></Label>
+            <Input value={name} onChange={e => setName(e.target.value)} placeholder="اسم الزبون" required />
+          </div>
+          <div className="space-y-1.5">
+            <Label>رقم الهاتف</Label>
+            <Input dir="ltr" value={phone} onChange={e => setPhone(e.target.value)} placeholder="05xxxxxxxx" type="tel" />
+          </div>
+          <DialogFooter className="gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>إلغاء</Button>
+            <Button type="submit" disabled={updateCustomer.isPending}>
+              {updateCustomer.isPending ? "جاري الحفظ..." : "حفظ"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
+function AddCustomerDialog({ open, onOpenChange }: { open: boolean, onOpenChange: (o: boolean) => void }) {
+  const queryClient = useQueryClient();
+  const createCustomer = useCreateCustomer();
+  const [name, setName] = useState("");
+  const [phone, setPhone] = useState("");
+
+  const handleSave = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!name.trim()) { toast.error("يرجى إدخال اسم الزبون"); return; }
+    createCustomer.mutate(
+      { data: { name: name.trim(), phone: phone.trim() || undefined } },
+      {
+        onSuccess: () => {
+          toast.success("تمت إضافة الزبون بنجاح");
+          queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+          setName(""); setPhone("");
+          onOpenChange(false);
+        },
+        onError: () => toast.error("حدث خطأ أثناء إضافة الزبون"),
+      }
+    );
+  };
+
+  return (
+    <Dialog open={open} onOpenChange={onOpenChange}>
+      <DialogContent className="max-w-sm" dir="rtl">
+        <DialogHeader>
+          <DialogTitle>إضافة زبون جديد</DialogTitle>
+        </DialogHeader>
+        <form onSubmit={handleSave} className="space-y-4 pt-2">
+          <div className="space-y-1.5">
+            <Label>الاسم <span className="text-destructive">*</span></Label>
+            <Input value={name} onChange={e => setName(e.target.value)} placeholder="اسم الزبون" required autoFocus />
+          </div>
+          <div className="space-y-1.5">
+            <Label>رقم الهاتف</Label>
+            <Input dir="ltr" value={phone} onChange={e => setPhone(e.target.value)} placeholder="05xxxxxxxx" type="tel" />
+          </div>
+          <DialogFooter className="gap-2 pt-2">
+            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>إلغاء</Button>
+            <Button type="submit" disabled={createCustomer.isPending}>
+              {createCustomer.isPending ? "جاري الإضافة..." : "إضافة"}
+            </Button>
+          </DialogFooter>
+        </form>
+      </DialogContent>
+    </Dialog>
+  );
+}
+
 export default function Customers() {
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
+  const [editingCustomer, setEditingCustomer] = useState<Customer | null>(null);
+  const [showAddDialog, setShowAddDialog] = useState(false);
 
   React.useEffect(() => {
     const timer = setTimeout(() => setDebouncedSearch(search), 500);
@@ -90,7 +204,7 @@ export default function Customers() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">الزبائن</h1>
-        <Button className="gap-2">
+        <Button className="gap-2" onClick={() => setShowAddDialog(true)}>
           <Plus className="w-5 h-5" />
           إضافة زبون
         </Button>
@@ -138,22 +252,34 @@ export default function Customers() {
               animate={{ opacity: 1, scale: 1 }}
               transition={{ delay: i * 0.05 }}
             >
-              <Card className="hover:border-primary/50 transition-colors cursor-pointer hover:shadow-md" onClick={() => setSelectedCustomer(customer)}>
+              <Card className="hover:border-primary/50 transition-colors hover:shadow-md">
                 <CardContent className="p-6">
-                  <div className="flex items-start gap-4 mb-6">
-                    <div className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg shrink-0">
+                  <div className="flex items-start gap-4 mb-4">
+                    <div
+                      className="w-12 h-12 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-lg shrink-0 cursor-pointer"
+                      onClick={() => setSelectedCustomer(customer)}
+                    >
                       {customer.name.substring(0, 1)}
                     </div>
-                    <div className="overflow-hidden">
+                    <div className="overflow-hidden flex-1 cursor-pointer" onClick={() => setSelectedCustomer(customer)}>
                       <h3 className="font-bold text-lg truncate" title={customer.name}>{customer.name}</h3>
                       <div className="flex items-center gap-1.5 text-sm text-muted-foreground mt-1">
                         <Phone className="w-3.5 h-3.5" />
                         <span dir="ltr" className="text-right">{customer.phone || "لا يوجد رقم"}</span>
                       </div>
                     </div>
+                    <Button
+                      variant="ghost"
+                      size="icon"
+                      className="h-8 w-8 shrink-0 text-muted-foreground hover:text-primary"
+                      onClick={(e) => { e.stopPropagation(); setEditingCustomer(customer); }}
+                      title="تعديل الزبون"
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </Button>
                   </div>
                   
-                  <div className="grid grid-cols-2 gap-2 p-3 bg-muted/30 rounded-lg">
+                  <div className="grid grid-cols-2 gap-2 p-3 bg-muted/30 rounded-lg cursor-pointer" onClick={() => setSelectedCustomer(customer)}>
                     <div className="text-center border-l border-border">
                       <div className="text-xs text-muted-foreground mb-1">الطلبيات</div>
                       <div className="font-bold text-primary flex items-center justify-center gap-1.5">
@@ -180,6 +306,17 @@ export default function Customers() {
         customerId={selectedCustomer?.id || null} 
         open={!!selectedCustomer} 
         onOpenChange={(open) => !open && setSelectedCustomer(null)} 
+      />
+
+      <EditCustomerDialog
+        customer={editingCustomer}
+        open={!!editingCustomer}
+        onOpenChange={(open) => !open && setEditingCustomer(null)}
+      />
+
+      <AddCustomerDialog
+        open={showAddDialog}
+        onOpenChange={setShowAddDialog}
       />
     </div>
   );

@@ -53,6 +53,7 @@ const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", 
 type NewOrderForm = {
   customerQuery: string;      // what user typed
   customerId: string;         // matched existing id, or "" for new
+  newCustomerPhone: string;   // phone for brand-new customer
   workerId: string;
   piecesCount: string;
   bagColor: string;
@@ -65,6 +66,7 @@ type NewOrderForm = {
 const emptyForm: NewOrderForm = {
   customerQuery: "",
   customerId: "",
+  newCustomerPhone: "",
   workerId: "",
   piecesCount: "",
   bagColor: "",
@@ -182,7 +184,7 @@ export default function Orders() {
     // New customer: create them first, then create the order
     if (isNewCustomer) {
       createCustomer.mutate(
-        { data: { name: form.customerQuery.trim() } },
+        { data: { name: form.customerQuery.trim(), phone: form.newCustomerPhone.trim() || undefined } },
         {
           onSuccess: (customer) => {
             toast.success(`تمت إضافة الزبون "${customer.name}"`);
@@ -438,6 +440,24 @@ export default function Orders() {
                 </p>
               )}
             </div>
+
+            {/* Phone for new customer */}
+            {isNewCustomer && (
+              <div className="space-y-1.5 border border-primary/20 bg-primary/5 rounded-lg p-3">
+                <Label className="text-primary text-xs font-semibold flex items-center gap-1">
+                  <Plus className="w-3 h-3" />
+                  رقم هاتف الزبون الجديد
+                </Label>
+                <Input
+                  dir="ltr"
+                  placeholder="05xxxxxxxx"
+                  type="tel"
+                  value={form.newCustomerPhone}
+                  onChange={e => setForm(f => ({ ...f, newCustomerPhone: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">اختياري — يمكن إضافته لاحقاً من صفحة الزبائن</p>
+              </div>
+            )}
 
             {/* Worker */}
             <div className="space-y-1.5">
