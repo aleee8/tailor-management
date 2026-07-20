@@ -13,7 +13,9 @@ export function formatCurrency(amount: number) {
     return `${new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount)}`;
   }
   const lbp = Math.round(amount * 90_000);
-  return `${new Intl.NumberFormat("ar", { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(lbp)} ل.ل`;
+  const lbpStr = new Intl.NumberFormat("ar", { minimumFractionDigits: 0, maximumFractionDigits: 0 }).format(lbp);
+  const usdStr = new Intl.NumberFormat("en-US", { minimumFractionDigits: 0, maximumFractionDigits: 2 }).format(amount);
+  return `${lbpStr} ل.ل (${usdStr}$)`;
 }
 
 export function formatDate(dateString: string | undefined | null) {

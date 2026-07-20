@@ -14,12 +14,18 @@ export function formatCurrencyWith(amount: number, currency: Currency): string {
       maximumFractionDigits: 2,
     }).format(amount)}`;
   }
-  // LBP — multiply by exchange rate
+  // LBP — multiply by exchange rate, also show USD equivalent
   const lbp = Math.round(amount * USD_TO_LBP);
-  return `${new Intl.NumberFormat("ar", {
+  const lbpStr = new Intl.NumberFormat("ar", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
-  }).format(lbp)} ل.ل`;
+  }).format(lbp);
+  const usdStr = new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount);
+  // Place $ after number — avoids BiDi reordering in RTL context
+  return `${lbpStr} ل.ل (${usdStr}$)`;
 }
 
 export const CURRENCY_LABELS: Record<Currency, string> = {
