@@ -128,12 +128,12 @@ function WorkerFormDialog({
             </Select>
           </div>
           <div className="space-y-1.5">
-            <Label>أجر الساعة (د.ج) — الافتراضي</Label>
+            <Label>أجر الساعة ($) — الافتراضي</Label>
             <Input
-              type="number" min="0" step="any"
+              type="text" inputMode="decimal"
               value={hourlyRate}
-              onChange={e => setHourlyRate(e.target.value)}
-              placeholder="مثال: 500"
+              onChange={e => setHourlyRate(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder="مثال: 15"
             />
           </div>
           {worker && (
@@ -245,13 +245,12 @@ function LogHoursDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>أجر الساعة (د.ج) <span className="text-destructive">*</span></Label>
+            <Label>أجر الساعة ($) <span className="text-destructive">*</span></Label>
             <Input
-              type="number" min="0" step="any"
+              type="text" inputMode="decimal"
               value={rate}
-              onChange={e => setRate(e.target.value)}
-              placeholder="مثال: 500"
-              required
+              onChange={e => setRate(e.target.value.replace(/[^\d.]/g, ""))}
+              placeholder="مثال: 15"
             />
           </div>
 
