@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, workersTable, ordersTable, workerHoursTable } from "@workspace/db";
+import { db, workersTable, ordersTable, workerHoursTable, customersTable } from "@workspace/db";
 import { eq, sql, desc } from "drizzle-orm";
 import {
   CreateWorkerBody,
@@ -106,9 +106,18 @@ router.delete("/workers/:id", async (req, res) => {
 router.get("/workers/:id/orders", async (req, res) => {
   try {
     const { id } = GetWorkerOrdersParams.parse(req.params);
-    const orders = await db.select().from(ordersTable).where(eq(ordersTable.workerId, id)).orderBy(desc(ordersTable.createdAt));
-    const mapped = orders.map((o) => ({
+    const rows = await db
+      .select({
+        order: ordersTable,
+        customerName: customersTable.name,
+      })
+      .from(ordersTable)
+      .leftJoin(customersTable, eq(ordersTable.customerId, customersTable.id))
+      .where(eq(ordersTable.workerId, id))
+      .orderBy(desc(ordersTable.createdAt));
+    const mapped = rows.map(({ order: o, customerName }) => ({
       ...o,
+      customerName: customerName ?? null,
       price: Number(o.price),
       paidAmount: Number(o.paidAmount),
       createdAt: o.createdAt.toISOString(),
