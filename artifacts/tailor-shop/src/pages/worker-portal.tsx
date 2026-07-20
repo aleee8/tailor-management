@@ -128,7 +128,12 @@ export default function WorkerPortal() {
               <Card key={order.id} className="overflow-hidden">
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3 mb-3">
-                    <div className="font-mono font-bold text-lg text-primary">{order.orderNumber}</div>
+                    <div>
+                      <div className="font-mono font-bold text-lg text-primary">{order.orderNumber}</div>
+                      {order.customerName && (
+                        <div className="text-sm font-medium text-foreground/80 mt-0.5">{order.customerName}</div>
+                      )}
+                    </div>
                     <Badge variant="outline" className={`${STATUS_COLORS[order.status]}`}>
                       {STATUS_ARABIC[order.status]}
                     </Badge>
