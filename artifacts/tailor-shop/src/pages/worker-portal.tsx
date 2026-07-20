@@ -1,19 +1,22 @@
-import React from "react";
+import React, { useRef, useEffect } from "react";
 import { useRoute } from "wouter";
 import {
   useGetWorker,
   useGetWorkerOrders,
   useListWorkerHours,
   useUpdateOrderStatus,
+  useScanOrderBarcode,
   OrderStatus,
 } from "@workspace/api-client-react";
-import { getGetWorkerOrdersQueryKey, getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
+import { getGetWorkerOrdersQueryKey, getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { HardHat, Package, Clock, CheckCircle2, RotateCcw, AlertCircle, CalendarDays, LogOut } from "lucide-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { HardHat, Package, Clock, CheckCircle2, RotateCcw, AlertCircle, CalendarDays, LogOut, ScanLine, User, Scissors, X } from "lucide-react";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
 import { toast } from "sonner";
@@ -29,6 +32,12 @@ export default function WorkerPortal() {
   const queryClient = useQueryClient();
   const { logout } = useAuth();
 
+  // Scan state
+  const [scanInput, setScanInput] = React.useState("");
+  const [scanQuery, setScanQuery] = React.useState("");
+  const [dialogOpen, setDialogOpen] = React.useState(false);
+  const scanRef = useRef<HTMLInputElement>(null);
+
   const { data: worker, isLoading: workerLoading, isError } = useGetWorker(workerId, {
     query: { enabled: workerId > 0, retry: false } as any,
   });
@@ -39,11 +48,37 @@ export default function WorkerPortal() {
     { workerId },
     { query: { enabled: workerId > 0 } as any },
   );
+  const { data: scannedOrder, isLoading: scanLoading, isError: scanError } = useScanOrderBarcode(
+    scanQuery,
+    { query: { enabled: scanQuery.length > 0, retry: false } as any },
+  );
 
   const updateStatus = useUpdateOrderStatus();
 
   const activeOrders = (orders ?? []).filter(o => o.status !== OrderStatus.delivered);
   const totalHours = (hours ?? []).reduce((s, h) => s + h.hoursWorked, 0);
+
+  // Open dialog automatically when order is found
+  useEffect(() => {
+    if (scannedOrder && !scanLoading) setDialogOpen(true);
+    if (scanError) toast.error("طلبية غير موجودة");
+  }, [scannedOrder, scanLoading, scanError]);
+
+  const handleScan = (e: React.FormEvent) => {
+    e.preventDefault();
+    const code = scanInput.trim();
+    if (!code) return;
+    setScanQuery(code);
+    setScanInput("");
+    // Invalidate previous result so the hook refetches
+    queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(code) });
+  };
+
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setScanQuery("");
+    scanRef.current?.focus();
+  };
 
   const toggle = (orderId: number, to: OrderStatus) => {
     updateStatus.mutate(
@@ -51,6 +86,22 @@ export default function WorkerPortal() {
       {
         onSuccess: () => {
           toast.success(to === OrderStatus.ready ? "تم: الطلبية جاهزة ✓" : "تم: الطلبية قيد العمل");
+          queryClient.invalidateQueries({ queryKey: getGetWorkerOrdersQueryKey(workerId) });
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ، حاول مرة أخرى"),
+      },
+    );
+  };
+
+  const toggleScanned = (orderId: number, to: OrderStatus) => {
+    updateStatus.mutate(
+      { id: orderId, data: { status: to } },
+      {
+        onSuccess: () => {
+          toast.success(to === OrderStatus.ready ? "تم: الطلبية جاهزة ✓" : "تم: الطلبية قيد العمل");
+          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
           queryClient.invalidateQueries({ queryKey: getGetWorkerOrdersQueryKey(workerId) });
           queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
@@ -105,6 +156,93 @@ export default function WorkerPortal() {
           </Button>
         </div>
       </div>
+
+      {/* ── Scan bar ── */}
+      <div className="bg-background/80 backdrop-blur border-b sticky top-0 z-10 px-4 py-3">
+        <form onSubmit={handleScan} className="max-w-2xl mx-auto flex gap-2">
+          <div className="relative flex-1">
+            <ScanLine className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              ref={scanRef}
+              value={scanInput}
+              onChange={e => setScanInput(e.target.value)}
+              placeholder="امسح باركود الطلبية..."
+              className="pr-9 font-mono text-sm h-10"
+              autoComplete="off"
+              autoCorrect="off"
+              spellCheck={false}
+            />
+          </div>
+          <Button type="submit" size="sm" className="h-10 px-4" disabled={!scanInput.trim() || scanLoading}>
+            {scanLoading ? "..." : "بحث"}
+          </Button>
+        </form>
+      </div>
+
+      {/* ── Order dialog ── */}
+      <Dialog open={dialogOpen} onOpenChange={open => { if (!open) closeDialog(); }}>
+        <DialogContent className="max-w-sm" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Package className="w-5 h-5 text-primary" />
+              {scannedOrder?.orderNumber}
+            </DialogTitle>
+          </DialogHeader>
+          {scannedOrder && (
+            <div className="space-y-4">
+              <div className="flex items-center justify-between">
+                <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
+                  {STATUS_ARABIC[scannedOrder.status]}
+                </Badge>
+              </div>
+
+              <div className="space-y-3 text-sm">
+                <div className="flex items-center gap-2">
+                  <User className="w-4 h-4 text-muted-foreground shrink-0" />
+                  <span className="font-medium">{scannedOrder.customerName || "—"}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <Scissors className="w-4 h-4 text-muted-foreground shrink-0" />
+                  <span>{scannedOrder.piecesCount} قطعة{scannedOrder.bagColor ? ` — كيس ${scannedOrder.bagColor}` : ""}</span>
+                </div>
+                {scannedOrder.deliveryDate && (
+                  <div className="flex items-center gap-2">
+                    <CalendarDays className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <span>التسليم: {formatDate(scannedOrder.deliveryDate)}</span>
+                  </div>
+                )}
+              </div>
+
+              <div className="pt-2 flex gap-2">
+                {scannedOrder.status !== OrderStatus.ready && scannedOrder.status !== OrderStatus.delivered && (
+                  <Button
+                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    disabled={updateStatus.isPending}
+                    onClick={() => toggleScanned(scannedOrder.id, OrderStatus.ready)}
+                  >
+                    <CheckCircle2 className="w-4 h-4 ml-1" />
+                    الطلبية جاهزة
+                  </Button>
+                )}
+                {scannedOrder.status === OrderStatus.ready && (
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    disabled={updateStatus.isPending}
+                    onClick={() => toggleScanned(scannedOrder.id, OrderStatus.in_progress)}
+                  >
+                    <RotateCcw className="w-4 h-4 ml-1" />
+                    إرجاع لقيد العمل
+                  </Button>
+                )}
+                <Button variant="ghost" size="icon" onClick={closeDialog}>
+                  <X className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <div className="max-w-2xl mx-auto px-4 mt-6 space-y-8">
         {/* ── الطلبيات ── */}
