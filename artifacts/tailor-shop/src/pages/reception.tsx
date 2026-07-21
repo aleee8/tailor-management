@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { useLocation } from "wouter";
 import {
   useListOrders,
   useCreateOrder,
@@ -16,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
@@ -44,6 +45,7 @@ async function patchPrice(orderId: number, price: number, paidAmount: number) {
 export default function Reception() {
   const { logout } = useAuth();
   const { formatCurrency } = useCurrency();
+  const [, navigate] = useLocation();
   const queryClient = useQueryClient();
 
   const { data: orders = [], isLoading } = useListOrders({}, { query: { refetchInterval: 30_000 } as any });
@@ -142,6 +144,15 @@ export default function Reception() {
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs"
+              onClick={() => navigate("/work")}
+            >
+              <HardHat className="w-4 h-4" />
+              وضع العمال
+            </Button>
             <Button
               variant="ghost" size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"

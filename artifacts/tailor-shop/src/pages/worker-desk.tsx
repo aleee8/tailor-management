@@ -1,4 +1,5 @@
 import React, { useRef } from "react";
+import { useLocation } from "wouter";
 import {
   useListOrders,
   useListWorkers,
@@ -19,7 +20,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Scissors, LogOut, ScanLine, CheckCircle2, RotateCcw,
-  User, Package, Loader2, X, CalendarDays, HardHat, Pencil, Check,
+  User, Package, Loader2, X, CalendarDays, HardHat, Pencil, Check, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
@@ -57,8 +58,9 @@ async function patchPrice(orderId: number, price: number, paidAmount: number) {
 }
 
 export default function WorkerDesk() {
-  const { logout } = useAuth();
+  const { logout, user } = useAuth();
   const { formatCurrency } = useCurrency();
+  const [, navigate] = useLocation();
   const queryClient = useQueryClient();
 
   const { data: orders = [], isLoading } = useListOrders(
@@ -168,6 +170,17 @@ export default function WorkerDesk() {
           </div>
           <div className="flex items-center gap-2">
             <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
+            {user?.role === "reception" && (
+              <Button
+                variant="ghost"
+                size="sm"
+                className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs"
+                onClick={() => navigate("/reception")}
+              >
+                <ClipboardList className="w-4 h-4" />
+                وضع الاستلام
+              </Button>
+            )}
             <Button
               variant="ghost" size="icon"
               className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
