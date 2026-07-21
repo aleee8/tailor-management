@@ -75,11 +75,10 @@ export default function Reception() {
           workerId: form.workerId ? parseInt(form.workerId) : undefined,
           piecesCount: parseInt(form.piecesCount),
           bagColor: form.bagColor || undefined,
-          price: String(form.price),
-          paidAmount: String(form.paidAmount || "0"),
+          price: Number(form.price),
+          paidAmount: Number(form.paidAmount || 0),
           deliveryDate: form.deliveryDate || undefined,
           notes: form.notes || undefined,
-          status: OrderStatus.pending,
         },
       });
 
