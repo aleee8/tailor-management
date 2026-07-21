@@ -16,7 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useCurrency } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
-import { TodayAlertButton } from "@/components/today-alert";
+import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -201,7 +201,7 @@ export default function Orders() {
       toast.error("يرجى إدخال عدد القطع");
       return;
     }
-    if (!price || price < 0) {
+    if (isNaN(price) || price < 0) {
       toast.error("يرجى إدخال السعر");
       return;
     }
@@ -230,6 +230,7 @@ export default function Orders() {
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">الطلبيات</h1>
         <div className="flex items-center gap-2">
+          <OverdueAlertButton />
           <TodayAlertButton />
           <Button className="gap-2" onClick={handleOpenNew}>
             <Plus className="w-5 h-5" />

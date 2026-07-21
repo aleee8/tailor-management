@@ -25,7 +25,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
-import { TodayAlertButton } from "@/components/today-alert";
+import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
@@ -170,6 +170,7 @@ export default function WorkerDesk() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <OverdueAlertButton />
             <TodayAlertButton />
             <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
             {user?.role === "reception" && (
