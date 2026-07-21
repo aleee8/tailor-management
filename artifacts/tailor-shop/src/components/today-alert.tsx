@@ -3,7 +3,7 @@ import { useListOrders, OrderStatus } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { AlertTriangle, CalendarDays, User, Package } from "lucide-react";
+import { AlertTriangle, CalendarDays, User, Package, HardHat } from "lucide-react";
 import { useCurrency } from "@/lib/currency";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
@@ -81,7 +81,15 @@ export function TodayAlertButton() {
                       {order.piecesCount} قطعة
                     </span>
                     {order.bagColor && <span>كيس {order.bagColor}</span>}
-                    {order.workerName && <span>العامل: {order.workerName}</span>}
+                  </div>
+
+                  {/* Worker */}
+                  <div className="flex items-center gap-1.5 text-sm">
+                    <HardHat className="w-4 h-4 text-muted-foreground shrink-0" />
+                    {order.workerName
+                      ? <span className="font-medium">{order.workerName}</span>
+                      : <span className="text-muted-foreground italic text-xs">غير محدد</span>
+                    }
                   </div>
 
                   {/* Delivery time */}
