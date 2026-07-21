@@ -30,6 +30,64 @@ import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
+type AnyOrder = { id: number; customerName?: string | null; orderNumber?: string | null; piecesCount?: number; bagColor?: string | null; workerName?: string | null; deliveryDate?: string | null; deliveryTime?: string | null; price?: number | string; paidAmount?: number | string; status: OrderStatus; notes?: string | null };
+
+function ScanOrderCard({ order, formatCurrency, isPending, onDeliver, onClose }: {
+  order: AnyOrder;
+  formatCurrency: (n: number) => string;
+  isPending: boolean;
+  onDeliver: () => void;
+  onClose?: () => void;
+}) {
+  return (
+    <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <User className="w-4 h-4 text-muted-foreground shrink-0" />
+            <span className="font-bold text-base truncate">{order.customerName || "—"}</span>
+          </div>
+          <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+        </div>
+        <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+          {STATUS_ARABIC[order.status]}
+        </Badge>
+      </div>
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+        <span>{order.piecesCount} قطعة</span>
+        {order.bagColor && <span>كيس {order.bagColor}</span>}
+        {order.workerName && <span>العامل: {order.workerName}</span>}
+      </div>
+      {(order.deliveryDate || order.deliveryTime) && (
+        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+          <CalendarDays className="w-3 h-3" />
+          {formatDate(order.deliveryDate)}
+          {order.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>}
+        </div>
+      )}
+      <div className="flex items-center gap-2 text-sm">
+        <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+        {Number(order.price) > Number(order.paidAmount) && (
+          <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+        )}
+      </div>
+      <div className="flex gap-2 pt-1">
+        {order.status !== OrderStatus.delivered ? (
+          <Button className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white" disabled={isPending} onClick={onDeliver}>
+            <PackageCheck className="w-4 h-4" />
+            تم التسليم
+          </Button>
+        ) : (
+          <p className="flex-1 text-center text-sm text-muted-foreground py-1">تم تسليم هذه الطلبية</p>
+        )}
+        {onClose && (
+          <Button variant="outline" onClick={onClose}><XIcon className="w-4 h-4" /></Button>
+        )}
+      </div>
+    </div>
+  );
+}
+
 type PriceEdit = { orderId: number; price: string; paidAmount: string };
 
 async function patchPrice(orderId: number, price: number, paidAmount: number) {
@@ -101,6 +159,14 @@ export default function Reception() {
   };
 
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
+
+  // Name-based search from already-loaded orders
+  const nameMatches = scanQuery
+    ? orders.filter(o =>
+        o.customerName?.toLowerCase().includes(scanQuery.toLowerCase()) &&
+        o.status !== OrderStatus.delivered,
+      )
+    : [];
 
   const markDelivered = (orderId: number) => {
     updateStatus.mutate(
@@ -325,75 +391,37 @@ export default function Reception() {
               <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
             </div>
           )}
-          {!scanning && !scannedOrder && scanQuery && (
-            <p className="text-center text-muted-foreground py-6">لم يتم العثور على الطلبية</p>
-          )}
+
+          {/* Barcode match — single order */}
           {!scanning && scannedOrder && (
-            <div className="space-y-3">
-              {/* Customer + order number */}
-              <div className="flex items-start justify-between gap-2">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <User className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span className="font-bold text-base truncate">{scannedOrder.customerName || "—"}</span>
-                  </div>
-                  <div className="font-mono text-xs text-muted-foreground">{scannedOrder.orderNumber}</div>
-                </div>
-                <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
-                  {STATUS_ARABIC[scannedOrder.status]}
-                </Badge>
-              </div>
+            <ScanOrderCard
+              order={scannedOrder}
+              formatCurrency={formatCurrency}
+              isPending={updateStatus.isPending}
+              onDeliver={() => { markDelivered(scannedOrder.id); closeScanDialog(); }}
+              onClose={closeScanDialog}
+            />
+          )}
 
-              {/* Details */}
-              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                <span>{scannedOrder.piecesCount} قطعة</span>
-                {scannedOrder.bagColor && <span>كيس {scannedOrder.bagColor}</span>}
-                {scannedOrder.workerName && <span>العامل: {scannedOrder.workerName}</span>}
-              </div>
-
-              {/* Delivery */}
-              {(scannedOrder.deliveryDate || scannedOrder.deliveryTime) && (
-                <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                  <CalendarDays className="w-3 h-3" />
-                  {formatDate(scannedOrder.deliveryDate)}
-                  {scannedOrder.deliveryTime && (
-                    <span className="text-amber-600 font-medium mr-1">⏰ {scannedOrder.deliveryTime}</span>
-                  )}
-                </div>
-              )}
-
-              {/* Price */}
-              <div className="flex items-center gap-2 text-sm">
-                <span className="font-semibold">{formatCurrency(Number(scannedOrder.price))}</span>
-                {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
-                  <span className="text-rose-500 text-xs">
-                    متبقي: {formatCurrency(Number(scannedOrder.price) - Number(scannedOrder.paidAmount))}
-                  </span>
-                )}
-              </div>
-
-              {/* Action buttons */}
-              <div className="flex gap-2 pt-1">
-                {scannedOrder.status !== OrderStatus.delivered ? (
-                  <Button
-                    className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
-                    disabled={updateStatus.isPending}
-                    onClick={() => {
-                      markDelivered(scannedOrder.id);
-                      closeScanDialog();
-                    }}
-                  >
-                    <PackageCheck className="w-4 h-4" />
-                    تم التسليم
-                  </Button>
-                ) : (
-                  <p className="flex-1 text-center text-sm text-muted-foreground py-2">تم تسليم هذه الطلبية</p>
-                )}
-                <Button variant="outline" onClick={closeScanDialog}>
-                  <XIcon className="w-4 h-4" />
-                </Button>
-              </div>
+          {/* Name matches — list */}
+          {!scanning && !scannedOrder && nameMatches.length > 0 && (
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+              <p className="text-xs text-muted-foreground">{nameMatches.length} نتيجة</p>
+              {nameMatches.map(order => (
+                <ScanOrderCard
+                  key={order.id}
+                  order={order}
+                  formatCurrency={formatCurrency}
+                  isPending={updateStatus.isPending}
+                  onDeliver={() => markDelivered(order.id)}
+                />
+              ))}
             </div>
+          )}
+
+          {/* Nothing found */}
+          {!scanning && !scannedOrder && nameMatches.length === 0 && scanQuery && (
+            <p className="text-center text-muted-foreground py-6">لم يتم العثور على نتائج</p>
           )}
         </DialogContent>
       </Dialog>
