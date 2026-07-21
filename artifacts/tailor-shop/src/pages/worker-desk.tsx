@@ -1,4 +1,4 @@
-import React, { useRef, useEffect } from "react";
+import React, { useRef } from "react";
 import {
   useListOrders,
   useListWorkers,
@@ -19,15 +19,17 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Scissors, LogOut, ScanLine, CheckCircle2, RotateCcw,
-  User, Package, Loader2, X, CalendarDays, HardHat,
+  User, Package, Loader2, X, CalendarDays, HardHat, Pencil, Check,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
+import { useCurrency } from "@/lib/currency";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
-/** Call PATCH /orders/:id/assign */
+type PriceEdit = { orderId: number; price: string; paidAmount: string };
+
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
   const res = await fetch(`/api/orders/${orderId}/assign`, {
@@ -41,8 +43,22 @@ async function assignWorker(orderId: number, workerId: number | null) {
   if (!res.ok) throw new Error("failed");
 }
 
+async function patchPrice(orderId: number, price: number, paidAmount: number) {
+  const token = getStoredToken();
+  const res = await fetch(`/api/orders/${orderId}/price`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ price, paidAmount }),
+  });
+  if (!res.ok) throw new Error("failed");
+}
+
 export default function WorkerDesk() {
   const { logout } = useAuth();
+  const { formatCurrency } = useCurrency();
   const queryClient = useQueryClient();
 
   const { data: orders = [], isLoading } = useListOrders(
@@ -57,13 +73,15 @@ export default function WorkerDesk() {
   const [scanQuery, setScanQuery]   = React.useState("");
   const [dialogOpen, setDialogOpen] = React.useState(false);
   const [assigning, setAssigning]   = React.useState<number | null>(null);
+  const [editingPrice, setEditingPrice] = React.useState<PriceEdit | null>(null);
+  const [savingPrice, setSavingPrice]   = React.useState(false);
   const scanRef = useRef<HTMLInputElement>(null);
 
   const { data: scannedOrder, isLoading: scanLoading, isError: scanError } =
     useScanOrderBarcode(scanQuery, { query: { enabled: !!scanQuery, retry: false } as any });
 
-  useEffect(() => { if (scannedOrder && !scanLoading) setDialogOpen(true); }, [scannedOrder, scanLoading]);
-  useEffect(() => { if (scanError && scanQuery) toast.error("طلبية غير موجودة"); }, [scanError, scanQuery]);
+  React.useEffect(() => { if (scannedOrder && !scanLoading) setDialogOpen(true); }, [scannedOrder, scanLoading]);
+  React.useEffect(() => { if (scanError && scanQuery) toast.error("طلبية غير موجودة"); }, [scanError, scanQuery]);
 
   const handleScan = (e: React.FormEvent) => {
     e.preventDefault();
@@ -74,7 +92,12 @@ export default function WorkerDesk() {
     setScanInput("");
   };
 
-  const closeDialog = () => { setDialogOpen(false); setScanQuery(""); scanRef.current?.focus(); };
+  const closeDialog = () => {
+    setDialogOpen(false);
+    setScanQuery("");
+    setEditingPrice(null);
+    scanRef.current?.focus();
+  };
 
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
 
@@ -106,6 +129,28 @@ export default function WorkerDesk() {
       setAssigning(null);
     }
   };
+
+  const handleSavePrice = async (orderId: number) => {
+    if (!editingPrice || editingPrice.orderId !== orderId) return;
+    const price = Number(editingPrice.price);
+    const paidAmount = Number(editingPrice.paidAmount);
+    if (isNaN(price) || price < 0) { toast.error("السعر غير صالح"); return; }
+    setSavingPrice(true);
+    try {
+      await patchPrice(orderId, price, paidAmount);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+      toast.success("تم تحديث السعر ✓");
+      setEditingPrice(null);
+    } catch {
+      toast.error("حدث خطأ");
+    } finally {
+      setSavingPrice(false);
+    }
+  };
+
+  const startEditPrice = (order: { id: number; price: number | string; paidAmount: number | string }) =>
+    setEditingPrice({ orderId: order.id, price: String(Number(order.price)), paidAmount: String(Number(order.paidAmount)) });
 
   return (
     <div dir="rtl" className="min-h-screen bg-muted/30 pb-10">
@@ -167,40 +212,68 @@ export default function WorkerDesk() {
           </DialogHeader>
           {scannedOrder && (
             <div className="space-y-4">
-              {/* Status badge */}
-              <div className="flex items-center gap-2">
-                <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
-                  {STATUS_ARABIC[scannedOrder.status]}
-                </Badge>
-              </div>
+              {/* Status */}
+              <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
+                {STATUS_ARABIC[scannedOrder.status]}
+              </Badge>
 
-              {/* Info rows */}
+              {/* Info */}
               <div className="space-y-2.5 text-sm">
-                {/* Customer */}
                 <div className="flex items-center gap-2">
                   <User className="w-4 h-4 text-muted-foreground shrink-0" />
                   <span className="font-medium">{scannedOrder.customerName || "—"}</span>
                 </div>
-
-                {/* Pieces + bag */}
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <Package className="w-4 h-4 shrink-0" />
                   <span>{scannedOrder.piecesCount} قطعة{scannedOrder.bagColor ? ` — كيس ${scannedOrder.bagColor}` : ""}</span>
                 </div>
-
-                {/* Date received */}
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <CalendarDays className="w-4 h-4 shrink-0" />
                   <span>استلام: <span className="text-foreground font-medium">{formatDate(scannedOrder.createdAt)}</span></span>
                 </div>
-
-                {/* Delivery date */}
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <CalendarDays className="w-4 h-4 shrink-0 text-amber-500" />
                   <span>تسليم: <span className={scannedOrder.deliveryDate ? "text-foreground font-medium" : "italic"}>
                     {scannedOrder.deliveryDate ? formatDate(scannedOrder.deliveryDate) : "غير محدد"}
                   </span></span>
                 </div>
+              </div>
+
+              {/* Price */}
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground font-medium">الحساب</p>
+                {editingPrice?.orderId === scannedOrder.id ? (
+                  <div className="flex items-center gap-1.5">
+                    <Input
+                      type="number" min="0"
+                      value={editingPrice.price}
+                      onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
+                      className="h-8 text-sm w-24" placeholder="السعر"
+                    />
+                    <Input
+                      type="number" min="0"
+                      value={editingPrice.paidAmount}
+                      onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
+                      className="h-8 text-sm w-24" placeholder="المدفوع"
+                    />
+                    <Button size="icon" className="h-8 w-8 shrink-0" disabled={savingPrice} onClick={() => handleSavePrice(scannedOrder.id)}>
+                      {savingPrice ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <Check className="w-3.5 h-3.5" />}
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-8 w-8 shrink-0" onClick={() => setEditingPrice(null)}>
+                      <X className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2">
+                    <span className="font-bold text-base">{formatCurrency(Number(scannedOrder.price))}</span>
+                    {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
+                      <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(scannedOrder.price) - Number(scannedOrder.paidAmount))}</span>
+                    )}
+                    <Button variant="ghost" size="icon" className="h-7 w-7 mr-auto" onClick={() => startEditPrice(scannedOrder)}>
+                      <Pencil className="w-3.5 h-3.5" />
+                    </Button>
+                  </div>
+                )}
               </div>
 
               {/* Worker reassignment */}
@@ -229,7 +302,7 @@ export default function WorkerDesk() {
                 </div>
               </div>
 
-              {/* Action buttons */}
+              {/* Status toggle */}
               <div className="flex gap-2 pt-1">
                 {scannedOrder.status !== OrderStatus.delivered && (
                   <Button
@@ -290,6 +363,40 @@ export default function WorkerDesk() {
                     </span>
                   )}
                 </div>
+
+                {/* Price row */}
+                {editingPrice?.orderId === order.id ? (
+                  <div className="flex items-center gap-1.5 flex-wrap">
+                    <Input
+                      type="number" min="0"
+                      value={editingPrice.price}
+                      onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
+                      className="h-7 text-xs w-24" placeholder="السعر"
+                    />
+                    <Input
+                      type="number" min="0"
+                      value={editingPrice.paidAmount}
+                      onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
+                      className="h-7 text-xs w-24" placeholder="المدفوع"
+                    />
+                    <Button size="icon" className="h-7 w-7" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
+                      {savingPrice ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditingPrice(null)}>
+                      <X className="w-3 h-3" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-sm">
+                    <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+                    {Number(order.price) > Number(order.paidAmount) && (
+                      <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+                    )}
+                    <Button variant="ghost" size="icon" className="h-6 w-6 mr-auto" onClick={() => startEditPrice(order)}>
+                      <Pencil className="w-3 h-3 text-muted-foreground" />
+                    </Button>
+                  </div>
+                )}
 
                 {/* Worker reassignment */}
                 <div className="flex items-center gap-2">

@@ -25,6 +25,7 @@ const PUBLIC: Array<{ method: string; path: string }> = [
 const RECEPTION_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "GET",   pathPattern: /^\/orders.*/ },
   { method: "POST",  pathPattern: /^\/orders$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/price$/ },
   { method: "GET",   pathPattern: /^\/customers.*/ },
   { method: "POST",  pathPattern: /^\/customers$/ },
   { method: "PATCH", pathPattern: /^\/customers\/\d+$/ },
@@ -38,6 +39,7 @@ const WORKER_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "GET",   pathPattern: /^\/orders.*/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/status$/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/assign$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/price$/ },
   { method: "GET",   pathPattern: /^\/workers$/ },
 ];
 

@@ -16,16 +16,34 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2 } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon } from "lucide-react";
 import { useAuth } from "@/lib/auth";
+import { getStoredToken } from "@/lib/auth";
+import { useCurrency } from "@/lib/currency";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
+type PriceEdit = { orderId: number; price: string; paidAmount: string };
+
+async function patchPrice(orderId: number, price: number, paidAmount: number) {
+  const token = getStoredToken();
+  const res = await fetch(`/api/orders/${orderId}/price`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ price, paidAmount }),
+  });
+  if (!res.ok) throw new Error("failed");
+}
+
 export default function Reception() {
   const { logout } = useAuth();
+  const { formatCurrency } = useCurrency();
   const queryClient = useQueryClient();
 
   const { data: orders = [], isLoading } = useListOrders({}, { query: { refetchInterval: 30_000 } as any });
@@ -36,6 +54,8 @@ export default function Reception() {
   const createCustomer = useCreateCustomer();
 
   const [open, setOpen] = useState(false);
+  const [editingPrice, setEditingPrice] = useState<PriceEdit | null>(null);
+  const [savingPrice, setSavingPrice]   = useState(false);
   const [form, setForm] = useState({
     customerName: "",
     workerId: "",
@@ -50,6 +70,21 @@ export default function Reception() {
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
 
   const set = (key: string, val: string) => setForm(f => ({ ...f, [key]: val }));
+
+  const handleSavePrice = async (orderId: number) => {
+    if (!editingPrice || editingPrice.orderId !== orderId) return;
+    const price = Number(editingPrice.price);
+    const paid  = Number(editingPrice.paidAmount);
+    if (isNaN(price) || price < 0) { toast.error("السعر غير صالح"); return; }
+    setSavingPrice(true);
+    try {
+      await patchPrice(orderId, price, paid);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      toast.success("تم تحديث السعر ✓");
+      setEditingPrice(null);
+    } catch { toast.error("حدث خطأ"); }
+    finally { setSavingPrice(false); }
+  };
 
   const handleCreate = async () => {
     const name = form.customerName.trim();
@@ -154,8 +189,38 @@ export default function Reception() {
                         {formatDate(order.deliveryDate)}
                       </div>
                     )}
+                    {/* Price row */}
+                    {editingPrice?.orderId === order.id ? (
+                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
+                        <Input type="number" min="0" value={editingPrice.price}
+                          onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
+                          className="h-7 text-xs w-24" placeholder="السعر" />
+                        <Input type="number" min="0" value={editingPrice.paidAmount}
+                          onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
+                          className="h-7 text-xs w-24" placeholder="المدفوع" />
+                        <Button size="icon" className="h-7 w-7" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
+                          {savingPrice ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                        </Button>
+                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditingPrice(null)}>
+                          <XIcon className="w-3 h-3" />
+                        </Button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center gap-2 text-sm pt-1">
+                        <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+                        {Number(order.price) > Number(order.paidAmount) && (
+                          <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+                        )}
+                        <button
+                          className="mr-auto text-muted-foreground hover:text-foreground"
+                          onClick={() => setEditingPrice({ orderId: order.id, price: String(Number(order.price)), paidAmount: String(Number(order.paidAmount)) })}
+                        >
+                          <Pencil className="w-3 h-3" />
+                        </button>
+                      </div>
+                    )}
                   </div>
-                  <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+                  <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
                     {STATUS_ARABIC[order.status]}
                   </Badge>
                 </div>

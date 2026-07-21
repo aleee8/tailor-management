@@ -13,7 +13,7 @@ import {
 } from "@workspace/api-client-react";
 import { getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatDateTime } from "@/lib/utils";
 import { useCurrency } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { Card, CardContent } from "@/components/ui/card";
@@ -265,6 +265,7 @@ export default function Orders() {
                     <th className="p-3 font-medium text-muted-foreground whitespace-nowrap">القطع / الكيس</th>
                     <th className="p-3 font-medium text-muted-foreground whitespace-nowrap">العامل</th>
                     <th className="p-3 font-medium text-muted-foreground whitespace-nowrap">الحالة</th>
+                    <th className="p-3 font-medium text-muted-foreground whitespace-nowrap">وقت الاستلام</th>
                     <th className="p-3 font-medium text-muted-foreground whitespace-nowrap">التسليم</th>
                     <th className="p-3 font-medium text-muted-foreground whitespace-nowrap">الحساب</th>
                     <th className="p-3 font-medium text-muted-foreground whitespace-nowrap w-10"></th>
@@ -324,6 +325,9 @@ export default function Orders() {
                           <Badge variant="outline" className={STATUS_COLORS[order.status]}>
                             {STATUS_ARABIC[order.status]}
                           </Badge>
+                        </td>
+                        <td className="p-3 text-muted-foreground whitespace-nowrap text-xs">
+                          {formatDateTime(order.createdAt)}
                         </td>
                         <td className="p-3 text-muted-foreground whitespace-nowrap">
                           {formatDate(order.deliveryDate)}
