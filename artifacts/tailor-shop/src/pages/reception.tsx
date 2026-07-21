@@ -21,7 +21,7 @@ import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, C
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
-import { TodayAlert } from "@/components/today-alert";
+import { TodayAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
@@ -146,6 +146,7 @@ export default function Reception() {
             </div>
           </div>
           <div className="flex items-center gap-2">
+            <TodayAlertButton />
             <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
             <Button
               variant="ghost"
@@ -166,8 +167,6 @@ export default function Reception() {
           </div>
         </div>
       </div>
-
-      <TodayAlert />
 
       <div className="max-w-2xl mx-auto px-4 mt-6 space-y-4">
         {/* New order button */}
