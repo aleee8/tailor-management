@@ -6,6 +6,7 @@ import {
   useListWorkers,
   useListCustomers,
   useCreateCustomer,
+  useUpdateOrderStatus,
   OrderStatus,
 } from "@workspace/api-client-react";
 import { getListOrdersQueryKey } from "@workspace/api-client-react";
@@ -17,7 +18,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
@@ -71,7 +72,22 @@ export default function Reception() {
     notes: "",
   });
 
+  const updateStatus = useUpdateOrderStatus();
+
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
+
+  const markDelivered = (orderId: number) => {
+    updateStatus.mutate(
+      { id: orderId, data: { status: OrderStatus.delivered } },
+      {
+        onSuccess: () => {
+          toast.success("تم التسليم ✓");
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ"),
+      },
+    );
+  };
 
   const set = (key: string, val: string) => setForm(f => ({ ...f, [key]: val }));
 
@@ -243,6 +259,18 @@ export default function Reception() {
                     {STATUS_ARABIC[order.status]}
                   </Badge>
                 </div>
+
+                {/* Delivered button — only for active orders */}
+                {(order.status === OrderStatus.ready || order.status === OrderStatus.in_progress) && (
+                  <Button
+                    className="w-full mt-2 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
+                    disabled={updateStatus.isPending}
+                    onClick={() => markDelivered(order.id)}
+                  >
+                    <PackageCheck className="w-4 h-4" />
+                    تم التسليم
+                  </Button>
+                )}
               </CardContent>
             </Card>
           ))
