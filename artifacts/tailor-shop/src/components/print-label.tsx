@@ -12,7 +12,6 @@ const RECEIPT_BASE_STYLE = `
     color: black;
     width: 72mm;
   }
-  .center { text-align: center; }
   .shop-name {
     text-align: center;
     font-size: 15pt;
@@ -55,30 +54,56 @@ const RECEIPT_BASE_STYLE = `
     margin-top: 1mm;
     font-family: monospace;
   }
-  .debt   { color: #000; font-weight: bold; }
-  .paid   { color: #000; }
 `;
 
-/** Opens a dedicated print window containing only the bag label.
+/** Print HTML via a hidden iframe — avoids popup blockers inside Replit's proxy iframe */
+function printViaIframe(html: string) {
+  // Remove any previous print iframe
+  const existing = document.getElementById("__print_frame__");
+  if (existing) existing.remove();
+
+  const iframe = document.createElement("iframe");
+  iframe.id = "__print_frame__";
+  iframe.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:0;height:0;border:none;";
+  document.body.appendChild(iframe);
+
+  const doc = iframe.contentDocument || iframe.contentWindow?.document;
+  if (!doc) return;
+
+  doc.open();
+  doc.write(html);
+  doc.close();
+
+  // Wait for fonts then print
+  (iframe.contentWindow as any)?.document.fonts?.ready?.then(() => {
+    iframe.contentWindow?.focus();
+    iframe.contentWindow?.print();
+    setTimeout(() => iframe.remove(), 2000);
+  }) ?? (() => {
+    setTimeout(() => {
+      iframe.contentWindow?.focus();
+      iframe.contentWindow?.print();
+      setTimeout(() => iframe.remove(), 2000);
+    }, 800);
+  })();
+}
+
+/** Prints a bag label for the given order.
  *  Formatted for Star TSP100 / TSP143 80 mm thermal receipt printer. */
 export function printOrderLabel(order: Order) {
-  const win = window.open("", "_blank", "width=340,height=600");
-  if (!win) return;
-
-  const remaining = order.price - order.paidAmount;
+  const remaining = Number(order.price) - Number(order.paidAmount);
   const debtRow = remaining > 0
-    ? `<div class="row debt"><span class="label">المتبقي:</span><span class="val">${remaining.toFixed(0)}</span></div>`
-    : `<div class="row paid"><span class="label">✓ مدفوع</span><span class="val"></span></div>`;
+    ? `<div class="row" style="font-weight:bold"><span class="label">المتبقي:</span><span class="val">${remaining.toFixed(0)}</span></div>`
+    : `<div class="row"><span class="label">✓ مدفوع بالكامل</span><span class="val"></span></div>`;
 
   const notesRow = order.notes
     ? `<hr class="divider"/><div style="font-size:9pt;padding:1.5mm 0">${order.notes}</div>`
     : "";
 
-  win.document.write(`<!DOCTYPE html>
+  printViaIframe(`<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>ملصق ${order.orderNumber}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"/>
   <style>${RECEIPT_BASE_STYLE}</style>
@@ -86,9 +111,7 @@ export function printOrderLabel(order: Order) {
 <body>
   <div class="shop-name">محل الخياطة</div>
   <div class="sub">وصل استلام طلبية</div>
-
   <div class="customer-name">${order.customerName || "غير محدد"}</div>
-
   <div class="row"><span class="label">رقم الطلبية:</span><span class="val" style="font-family:monospace;font-weight:bold">${order.orderNumber}</span></div>
   <div class="row"><span class="label">عدد القطع:</span><span class="val">${order.piecesCount} قطع</span></div>
   <div class="row"><span class="label">لون الكيس:</span><span class="val">${order.bagColor || "---"}</span></div>
@@ -99,21 +122,12 @@ export function printOrderLabel(order: Order) {
   <div class="row"><span class="label">المدفوع:</span><span class="val">${Number(order.paidAmount).toFixed(0)}</span></div>
   ${debtRow}
   ${notesRow}
-
   <div class="barcode-wrap">
     <span class="barcode">*${order.orderNumber}*</span>
     <div class="order-num">${order.orderNumber}</div>
   </div>
-
-  <script>
-    document.fonts.ready.then(function() {
-      window.print();
-      window.close();
-    });
-  </script>
 </body>
 </html>`);
-  win.document.close();
 }
 
 /** باركود بطاقة العامل — الصيغة: WRK-012 */
@@ -121,18 +135,15 @@ export function workerBarcode(workerId: number): string {
   return `WRK-${String(workerId).padStart(3, "0")}`;
 }
 
-/** Opens a print window with the worker's badge.
+/** Prints a worker badge.
  *  Formatted for Star TSP100 / TSP143 80 mm thermal receipt printer. */
 export function printWorkerBadge(worker: { id: number; name: string; specialty?: string | null }) {
   const code = workerBarcode(worker.id);
-  const win = window.open("", "_blank", "width=340,height=420");
-  if (!win) return;
 
-  win.document.write(`<!DOCTYPE html>
+  printViaIframe(`<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>بطاقة ${worker.name}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"/>
   <style>
@@ -151,18 +162,11 @@ export function printWorkerBadge(worker: { id: number; name: string; specialty?:
     <span class="barcode">*${code}*</span>
     <div class="code">${code}</div>
   </div>
-  <script>
-    document.fonts.ready.then(function() {
-      window.print();
-      window.close();
-    });
-  </script>
 </body>
 </html>`);
-  win.document.close();
 }
 
-/** Kept for backward compat – renders nothing (print handled via printOrderLabel). */
+/** Kept for backward compat – renders nothing. */
 export function PrintLabel(_props: { order: unknown }) {
   return null;
 }
