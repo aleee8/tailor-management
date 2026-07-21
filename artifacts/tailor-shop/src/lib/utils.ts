@@ -20,22 +20,17 @@ export function formatCurrency(amount: number) {
 
 export function formatDate(dateString: string | undefined | null) {
   if (!dateString) return "غير محدد";
-  const date = new Date(dateString);
-  return new Intl.DateTimeFormat("ar-DZ", {
-    year: "numeric",
-    month: "long",
-    day: "numeric",
-  }).format(date);
+  const [y, m, d] = dateString.split("-");
+  return `${d}/${m}/${y}`;
 }
 
 export function formatDateTime(dateString: string | undefined | null) {
   if (!dateString) return "غير محدد";
   const date = new Date(dateString);
-  return new Intl.DateTimeFormat("ar-DZ", {
-    year: "numeric",
-    month: "short",
-    day: "numeric",
-    hour: "2-digit",
-    minute: "2-digit",
-  }).format(date);
+  const d = String(date.getDate()).padStart(2, "0");
+  const m = String(date.getMonth() + 1).padStart(2, "0");
+  const y = date.getFullYear();
+  const hh = String(date.getHours()).padStart(2, "0");
+  const mm = String(date.getMinutes()).padStart(2, "0");
+  return `${d}/${m}/${y} ${hh}:${mm}`;
 }
