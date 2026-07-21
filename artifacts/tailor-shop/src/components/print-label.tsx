@@ -1,105 +1,104 @@
 import { Order } from "@workspace/api-client-react";
 import { formatDate } from "@/lib/utils";
 
-/** Opens a dedicated print window containing only the bag label. */
+/** Shared receipt CSS for Star TSP100 / TSP143 — 80 mm thermal roll */
+const RECEIPT_BASE_STYLE = `
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  @page { size: 80mm auto; margin: 3mm 4mm; }
+  body {
+    font-family: 'Noto Sans Arabic', Arial, sans-serif;
+    font-size: 11pt;
+    background: white;
+    color: black;
+    width: 72mm;
+  }
+  .center { text-align: center; }
+  .shop-name {
+    text-align: center;
+    font-size: 15pt;
+    font-weight: bold;
+    border-bottom: 2px solid black;
+    padding-bottom: 2mm;
+    margin-bottom: 2mm;
+  }
+  .sub { text-align: center; font-size: 8.5pt; margin-bottom: 3mm; }
+  .divider { border: none; border-top: 1px dashed #000; margin: 2.5mm 0; }
+  .row {
+    display: flex;
+    justify-content: space-between;
+    align-items: baseline;
+    padding: 1.5mm 0;
+    border-bottom: 1px dotted #999;
+    gap: 2mm;
+  }
+  .row .label { font-weight: bold; white-space: nowrap; font-size: 10pt; }
+  .row .val   { text-align: left; font-size: 10pt; }
+  .customer-name {
+    text-align: center;
+    font-size: 16pt;
+    font-weight: bold;
+    margin: 2mm 0 3mm;
+    border: 2px solid black;
+    padding: 2mm;
+  }
+  .barcode-wrap { text-align: center; margin-top: 4mm; }
+  .barcode {
+    font-family: 'Libre Barcode 39 Text', monospace;
+    font-size: 44pt;
+    line-height: 1;
+    display: block;
+  }
+  .order-num {
+    font-size: 11pt;
+    font-weight: bold;
+    letter-spacing: 3px;
+    margin-top: 1mm;
+    font-family: monospace;
+  }
+  .debt   { color: #000; font-weight: bold; }
+  .paid   { color: #000; }
+`;
+
+/** Opens a dedicated print window containing only the bag label.
+ *  Formatted for Star TSP100 / TSP143 80 mm thermal receipt printer. */
 export function printOrderLabel(order: Order) {
-  const win = window.open("", "_blank", "width=420,height=600");
+  const win = window.open("", "_blank", "width=340,height=600");
   if (!win) return;
 
-  const debt = order.price > order.paidAmount
-    ? `<tr style="color:#c00;font-weight:bold">
-         <td>المتبقي:</td>
-         <td style="text-align:left">${(order.price - order.paidAmount).toFixed(0)} د.ج</td>
-       </tr>`
-    : `<tr style="color:green;font-weight:bold">
-         <td colspan="2">✓ مدفوع بالكامل</td>
-       </tr>`;
+  const remaining = order.price - order.paidAmount;
+  const debtRow = remaining > 0
+    ? `<div class="row debt"><span class="label">المتبقي:</span><span class="val">${remaining.toFixed(0)}</span></div>`
+    : `<div class="row paid"><span class="label">✓ مدفوع</span><span class="val"></span></div>`;
 
-  const notes = order.notes
-    ? `<tr><td>ملاحظات:</td><td style="text-align:left">${order.notes}</td></tr>`
+  const notesRow = order.notes
+    ? `<hr class="divider"/><div style="font-size:9pt;padding:1.5mm 0">${order.notes}</div>`
     : "";
 
   win.document.write(`<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>ملصق طلبية ${order.orderNumber}</title>
+  <title>ملصق ${order.orderNumber}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"/>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    @page { size: A5 portrait; margin: 10mm; }
-    body {
-      font-family: 'Noto Sans Arabic', Arial, sans-serif;
-      font-size: 12pt;
-      background: white;
-      color: black;
-      padding: 6mm;
-    }
-    .shop-name {
-      text-align: center;
-      font-size: 18pt;
-      font-weight: bold;
-      border-bottom: 3px solid black;
-      padding-bottom: 3mm;
-      margin-bottom: 4mm;
-    }
-    .sub-title {
-      text-align: center;
-      font-size: 9pt;
-      color: #555;
-      margin-bottom: 5mm;
-    }
-    table {
-      width: 100%;
-      border-collapse: collapse;
-    }
-    td {
-      padding: 2.5mm 1mm;
-      border-bottom: 1px solid #ddd;
-      vertical-align: top;
-    }
-    td:first-child {
-      font-weight: bold;
-      white-space: nowrap;
-      width: 40%;
-    }
-    .barcode-wrap {
-      text-align: center;
-      margin-top: 6mm;
-      border-top: 2px dashed #aaa;
-      padding-top: 4mm;
-    }
-    .barcode {
-      font-family: 'Libre Barcode 39 Text', monospace;
-      font-size: 52pt;
-      line-height: 1;
-      letter-spacing: 2px;
-      display: block;
-    }
-    .order-num {
-      font-size: 13pt;
-      font-weight: bold;
-      letter-spacing: 4px;
-      margin-top: 2mm;
-    }
-  </style>
+  <style>${RECEIPT_BASE_STYLE}</style>
 </head>
 <body>
   <div class="shop-name">محل الخياطة</div>
-  <div class="sub-title">وصل استلام طلبية</div>
+  <div class="sub">وصل استلام طلبية</div>
 
-  <table>
-    <tr><td>الزبون:</td><td style="text-align:left;font-weight:bold;font-size:13pt">${order.customerName || "غير محدد"}</td></tr>
-    <tr><td>رقم الطلبية:</td><td style="text-align:left;font-family:monospace;font-weight:bold">${order.orderNumber}</td></tr>
-    <tr><td>عدد القطع:</td><td style="text-align:left">${order.piecesCount} قطع</td></tr>
-    <tr><td>لون الكيس:</td><td style="text-align:left">${order.bagColor || "---"}</td></tr>
-    <tr><td>العامل:</td><td style="text-align:left">${order.workerName || "---"}</td></tr>
-    <tr><td>موعد التسليم:</td><td style="text-align:left">${formatDate(order.deliveryDate)}</td></tr>
-    <tr><td>المبلغ الكلي:</td><td style="text-align:left">${order.price} د.ج</td></tr>
-    ${debt}
-    ${notes}
-  </table>
+  <div class="customer-name">${order.customerName || "غير محدد"}</div>
+
+  <div class="row"><span class="label">رقم الطلبية:</span><span class="val" style="font-family:monospace;font-weight:bold">${order.orderNumber}</span></div>
+  <div class="row"><span class="label">عدد القطع:</span><span class="val">${order.piecesCount} قطع</span></div>
+  <div class="row"><span class="label">لون الكيس:</span><span class="val">${order.bagColor || "---"}</span></div>
+  <div class="row"><span class="label">العامل:</span><span class="val">${order.workerName || "---"}</span></div>
+  <div class="row"><span class="label">موعد التسليم:</span><span class="val">${formatDate(order.deliveryDate)}</span></div>
+  <hr class="divider"/>
+  <div class="row"><span class="label">المبلغ الكلي:</span><span class="val">${Number(order.price).toFixed(0)}</span></div>
+  <div class="row"><span class="label">المدفوع:</span><span class="val">${Number(order.paidAmount).toFixed(0)}</span></div>
+  ${debtRow}
+  ${notesRow}
 
   <div class="barcode-wrap">
     <span class="barcode">*${order.orderNumber}*</span>
@@ -107,7 +106,6 @@ export function printOrderLabel(order: Order) {
   </div>
 
   <script>
-    // Wait for fonts then print
     document.fonts.ready.then(function() {
       window.print();
       window.close();
@@ -118,59 +116,41 @@ export function printOrderLabel(order: Order) {
   win.document.close();
 }
 
-/** باركود بطاقة العامل — الصيغة: WRK-001 */
+/** باركود بطاقة العامل — الصيغة: WRK-012 */
 export function workerBarcode(workerId: number): string {
   return `WRK-${String(workerId).padStart(3, "0")}`;
 }
 
-/** Opens a print window with the worker's badge (name + barcode). */
+/** Opens a print window with the worker's badge.
+ *  Formatted for Star TSP100 / TSP143 80 mm thermal receipt printer. */
 export function printWorkerBadge(worker: { id: number; name: string; specialty?: string | null }) {
   const code = workerBarcode(worker.id);
-  const win = window.open("", "_blank", "width=420,height=500");
+  const win = window.open("", "_blank", "width=340,height=420");
   if (!win) return;
 
   win.document.write(`<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
   <meta charset="utf-8"/>
-  <title>بطاقة العامل ${worker.name}</title>
+  <title>بطاقة ${worker.name}</title>
   <link rel="preconnect" href="https://fonts.googleapis.com"/>
   <link href="https://fonts.googleapis.com/css2?family=Libre+Barcode+39+Text&family=Noto+Sans+Arabic:wght@400;700&display=swap" rel="stylesheet"/>
   <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    @page { size: A6 landscape; margin: 8mm; }
-    body {
-      font-family: 'Noto Sans Arabic', Arial, sans-serif;
-      background: white;
-      color: black;
-      padding: 6mm;
-      text-align: center;
-    }
-    .shop-name {
-      font-size: 12pt;
-      font-weight: bold;
-      border-bottom: 2px solid black;
-      padding-bottom: 2mm;
-      margin-bottom: 4mm;
-    }
-    .worker-name { font-size: 20pt; font-weight: bold; margin-bottom: 1mm; }
-    .specialty { font-size: 11pt; color: #555; margin-bottom: 5mm; }
-    .barcode {
-      font-family: 'Libre Barcode 39 Text', monospace;
-      font-size: 54pt;
-      line-height: 1;
-      letter-spacing: 2px;
-      display: block;
-    }
-    .code { font-size: 13pt; font-weight: bold; letter-spacing: 4px; margin-top: 2mm; font-family: monospace; }
+    ${RECEIPT_BASE_STYLE}
+    .worker-name { font-size: 19pt; font-weight: bold; text-align: center; margin: 3mm 0 1mm; }
+    .specialty   { font-size: 10pt; text-align: center; margin-bottom: 3mm; }
+    .code        { font-size: 11pt; font-weight: bold; letter-spacing: 3px; font-family: monospace; }
   </style>
 </head>
 <body>
-  <div class="shop-name">محل الخياطة — بطاقة عامل</div>
+  <div class="shop-name">محل الخياطة</div>
+  <div class="sub">بطاقة عامل</div>
   <div class="worker-name">${worker.name}</div>
   <div class="specialty">${worker.specialty || "خياط عام"}</div>
-  <span class="barcode">*${code}*</span>
-  <div class="code">${code}</div>
+  <div class="barcode-wrap">
+    <span class="barcode">*${code}*</span>
+    <div class="code">${code}</div>
+  </div>
   <script>
     document.fonts.ready.then(function() {
       window.print();
