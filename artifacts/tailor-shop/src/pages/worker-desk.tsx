@@ -104,13 +104,12 @@ export default function WorkerDesk() {
 
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
 
-  const toggleStatus = (orderId: number, current: OrderStatus) => {
-    const next = current === OrderStatus.ready ? OrderStatus.in_progress : OrderStatus.ready;
+  const setStatus = (orderId: number, target: OrderStatus) => {
     updateStatus.mutate(
-      { id: orderId, data: { status: next } },
+      { id: orderId, data: { status: target } },
       {
         onSuccess: () => {
-          toast.success(next === OrderStatus.ready ? "جاهزة ✓" : "قيد العمل");
+          toast.success(target === OrderStatus.ready ? "جاهزة ✓" : "قيد العمل ✓");
           queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
           if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
         },
@@ -321,21 +320,30 @@ export default function WorkerDesk() {
                 </div>
               </div>
 
-              {/* Status toggle */}
+              {/* Status buttons */}
               <div className="flex gap-2 pt-1">
-                {scannedOrder.status !== OrderStatus.delivered && (
+                {scannedOrder.status !== OrderStatus.delivered && (<>
                   <Button
-                    className={`flex-1 ${scannedOrder.status === OrderStatus.ready ? "" : "bg-emerald-600 hover:bg-emerald-700 text-white"}`}
-                    variant={scannedOrder.status === OrderStatus.ready ? "outline" : "default"}
-                    disabled={updateStatus.isPending}
-                    onClick={() => toggleStatus(scannedOrder.id, scannedOrder.status)}
+                    className="flex-1 gap-1.5"
+                    variant={scannedOrder.status === OrderStatus.in_progress ? "default" : "outline"}
+                    style={scannedOrder.status === OrderStatus.in_progress ? { background: "#2563eb" } : {}}
+                    disabled={updateStatus.isPending || scannedOrder.status === OrderStatus.in_progress}
+                    onClick={() => setStatus(scannedOrder.id, OrderStatus.in_progress)}
                   >
-                    {scannedOrder.status === OrderStatus.ready
-                      ? <><RotateCcw className="w-4 h-4 ml-1" />إرجاع لقيد العمل</>
-                      : <><CheckCircle2 className="w-4 h-4 ml-1" />الطلبية جاهزة</>
-                    }
+                    <RotateCcw className="w-4 h-4" />
+                    قيد العمل
                   </Button>
-                )}
+                  <Button
+                    className="flex-1 gap-1.5"
+                    variant={scannedOrder.status === OrderStatus.ready ? "default" : "outline"}
+                    style={scannedOrder.status === OrderStatus.ready ? { background: "#16a34a" } : {}}
+                    disabled={updateStatus.isPending || scannedOrder.status === OrderStatus.ready}
+                    onClick={() => setStatus(scannedOrder.id, OrderStatus.ready)}
+                  >
+                    <CheckCircle2 className="w-4 h-4" />
+                    جاهزة
+                  </Button>
+                </>)}
                 <Button variant="ghost" size="icon" onClick={closeDialog}><X className="w-4 h-4" /></Button>
               </div>
             </div>
@@ -441,28 +449,30 @@ export default function WorkerDesk() {
                   {assigning === order.id && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
                 </div>
 
-                {/* Status toggle */}
+                {/* Status buttons */}
                 {order.status !== OrderStatus.delivered && (
-                  order.status === OrderStatus.ready ? (
+                  <div className="flex gap-2">
                     <Button
-                      variant="outline"
-                      className="w-full h-10 gap-2"
-                      disabled={updateStatus.isPending}
-                      onClick={() => toggleStatus(order.id, order.status)}
+                      className="flex-1 h-10 gap-1.5"
+                      variant={order.status === OrderStatus.in_progress ? "default" : "outline"}
+                      style={order.status === OrderStatus.in_progress ? { background: "#2563eb" } : {}}
+                      disabled={updateStatus.isPending || order.status === OrderStatus.in_progress}
+                      onClick={() => setStatus(order.id, OrderStatus.in_progress)}
                     >
                       <RotateCcw className="w-4 h-4" />
-                      إرجاع لقيد العمل
+                      قيد العمل
                     </Button>
-                  ) : (
                     <Button
-                      className="w-full h-10 gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
-                      disabled={updateStatus.isPending}
-                      onClick={() => toggleStatus(order.id, order.status)}
+                      className="flex-1 h-10 gap-1.5"
+                      variant={order.status === OrderStatus.ready ? "default" : "outline"}
+                      style={order.status === OrderStatus.ready ? { background: "#16a34a" } : {}}
+                      disabled={updateStatus.isPending || order.status === OrderStatus.ready}
+                      onClick={() => setStatus(order.id, OrderStatus.ready)}
                     >
                       <CheckCircle2 className="w-4 h-4" />
-                      الطلبية جاهزة
+                      جاهزة
                     </Button>
-                  )
+                  </div>
                 )}
               </CardContent>
             </Card>
