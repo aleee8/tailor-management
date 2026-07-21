@@ -43,9 +43,11 @@ const RECEIPT_BASE_STYLE = `
   .barcode-wrap { text-align: center; margin-top: 4mm; }
   .barcode {
     font-family: 'Libre Barcode 39 Text', monospace;
-    font-size: 44pt;
+    font-size: 30pt;
     line-height: 1;
     display: block;
+    white-space: nowrap;
+    letter-spacing: 0;
   }
   .order-num {
     font-size: 11pt;
@@ -64,7 +66,8 @@ function printViaIframe(html: string) {
 
   const iframe = document.createElement("iframe");
   iframe.id = "__print_frame__";
-  iframe.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:0;height:0;border:none;";
+  // 302px ≈ 80mm at 96 dpi — must have a real width so the browser renders at receipt width
+  iframe.style.cssText = "position:fixed;top:-9999px;left:-9999px;width:302px;height:1px;border:none;visibility:hidden;";
   document.body.appendChild(iframe);
 
   const doc = iframe.contentDocument || iframe.contentWindow?.document;
