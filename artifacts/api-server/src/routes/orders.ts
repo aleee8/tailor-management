@@ -239,6 +239,25 @@ router.patch("/orders/:id/status", async (req, res) => {
   }
 });
 
+// PATCH /orders/:id/assign — change worker (accessible to worker role)
+router.patch("/orders/:id/assign", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+    const { workerId } = req.body;
+    const [order] = await db
+      .update(ordersTable)
+      .set({ workerId: workerId ?? null })
+      .where(eq(ordersTable.id, id))
+      .returning();
+    if (!order) { res.status(404).json({ error: "Not found" }); return; }
+    res.json({ success: true });
+  } catch (err) {
+    req.log.error({ err }, "Error assigning worker");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
 // DELETE /orders/:id
 router.delete("/orders/:id", async (req, res) => {
   try {

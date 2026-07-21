@@ -2,7 +2,8 @@ import { randomBytes } from "crypto";
 
 export type SessionData =
   | { role: "admin" }
-  | { role: "worker"; workerId: number; workerName: string };
+  | { role: "reception" }
+  | { role: "worker" };
 
 type Entry = { data: SessionData; expiresAt: number };
 

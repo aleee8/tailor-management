@@ -6,28 +6,22 @@ const TOKEN_KEY = "tailor_auth_token";
 
 export type AuthUser =
   | { role: "admin" }
-  | { role: "worker"; workerId: number; workerName: string };
+  | { role: "reception" }
+  | { role: "worker" };
 
-/** Read the stored token (localStorage) */
 export function getStoredToken(): string | null {
   try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }
 }
-
-/** Save the token after login */
 export function storeToken(token: string): void {
-  try { localStorage.setItem(TOKEN_KEY, token); } catch { /* noop */ }
+  try { localStorage.setItem(TOKEN_KEY, token); } catch {}
 }
-
-/** Clear the token on logout */
 export function clearToken(): void {
-  try { localStorage.removeItem(TOKEN_KEY); } catch { /* noop */ }
+  try { localStorage.removeItem(TOKEN_KEY); } catch {}
 }
 
-// ── Register the token getter immediately at module load time ──
-// This ensures ALL generated API hooks include the Bearer header from the first call.
+// Register token getter at module load — all generated hooks include Bearer header
 setAuthTokenGetter(() => getStoredToken());
 
-/** Fetch current user — always sends token via Authorization header */
 async function fetchMe(): Promise<AuthUser> {
   const token = getStoredToken();
   const headers: Record<string, string> = {};
@@ -38,7 +32,7 @@ async function fetchMe(): Promise<AuthUser> {
 }
 
 const AuthContext = createContext<{
-  user: AuthUser | null | undefined; // undefined = loading
+  user: AuthUser | null | undefined;
   logout: () => Promise<void>;
 } | null>(null);
 
