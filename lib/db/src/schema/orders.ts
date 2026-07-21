@@ -15,6 +15,7 @@ export const ordersTable = pgTable("orders", {
   piecesCount: integer("pieces_count").notNull().default(1),
   status: orderStatusEnum("status").notNull().default("pending"),
   deliveryDate: text("delivery_date"),
+  deliveryTime: text("delivery_time"),
   price: numeric("price", { precision: 10, scale: 2 }).notNull().default("0"),
   paidAmount: numeric("paid_amount", { precision: 10, scale: 2 }).notNull().default("0"),
   notes: text("notes"),

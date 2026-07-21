@@ -26,6 +26,7 @@ export interface Order {
   status: OrderStatus;
   /** @nullable */
   deliveryDate?: string | null;
+  deliveryTime?: string | null;
   price: number;
   paidAmount: number;
   /** @nullable */

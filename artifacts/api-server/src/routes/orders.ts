@@ -28,6 +28,7 @@ function mapOrder(o: any, customerName?: string | null, workerName?: string | nu
     piecesCount: o.piecesCount,
     status: o.status,
     deliveryDate: o.deliveryDate,
+    deliveryTime: o.deliveryTime ?? null,
     price: Number(o.price),
     paidAmount: Number(o.paidAmount),
     notes: o.notes,

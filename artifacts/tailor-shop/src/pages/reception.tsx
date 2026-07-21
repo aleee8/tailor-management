@@ -21,6 +21,7 @@ import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, C
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
+import { TodayAlert } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
@@ -66,6 +67,7 @@ export default function Reception() {
     price: "",
     paidAmount: "0",
     deliveryDate: "",
+    deliveryTime: "",
     notes: "",
   });
 
@@ -115,13 +117,14 @@ export default function Reception() {
           price: Number(form.price),
           paidAmount: Number(form.paidAmount || 0),
           deliveryDate: form.deliveryDate || undefined,
+          deliveryTime: form.deliveryTime || undefined,
           notes: form.notes || undefined,
         },
       });
 
       toast.success("تم إضافة الطلبية ✓");
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", deliveryDate: "", notes: "" });
+      setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", deliveryDate: "", deliveryTime: "", notes: "" });
       setOpen(false);
     } catch {
       toast.error("حدث خطأ");
@@ -164,6 +167,8 @@ export default function Reception() {
         </div>
       </div>
 
+      <TodayAlert />
+
       <div className="max-w-2xl mx-auto px-4 mt-6 space-y-4">
         {/* New order button */}
         <Button className="w-full h-14 text-base gap-2" onClick={() => setOpen(true)}>
@@ -198,6 +203,9 @@ export default function Reception() {
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
                         <CalendarDays className="w-3 h-3" />
                         {formatDate(order.deliveryDate)}
+                        {order.deliveryTime && (
+                          <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>
+                        )}
                       </div>
                     )}
                     {/* Price row */}
@@ -305,8 +313,11 @@ export default function Reception() {
             </div>
 
             <div className="space-y-1">
-              <Label>موعد التسليم</Label>
-              <Input type="date" value={form.deliveryDate} onChange={e => set("deliveryDate", e.target.value)} />
+              <Label>موعد التسليم <span className="text-muted-foreground text-xs font-normal">(اختياري)</span></Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Input type="date" value={form.deliveryDate} onChange={e => set("deliveryDate", e.target.value)} />
+                <Input type="time" value={form.deliveryTime} onChange={e => set("deliveryTime", e.target.value)} placeholder="الوقت" />
+              </div>
             </div>
 
             <div className="space-y-1">

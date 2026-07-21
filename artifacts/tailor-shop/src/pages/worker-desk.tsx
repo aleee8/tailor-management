@@ -25,6 +25,7 @@ import {
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
+import { TodayAlert } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
@@ -248,7 +249,10 @@ export default function WorkerDesk() {
                   <CalendarDays className="w-4 h-4 shrink-0 text-amber-500" />
                   <span>تسليم: <span className={scannedOrder.deliveryDate ? "text-foreground font-medium" : "italic"}>
                     {scannedOrder.deliveryDate ? formatDate(scannedOrder.deliveryDate) : "غير محدد"}
-                  </span></span>
+                  </span>
+                  {scannedOrder.deliveryTime && (
+                    <span className="text-red-600 font-bold mr-1">⏰ {scannedOrder.deliveryTime}</span>
+                  )}</span>
                 </div>
               </div>
 
@@ -337,6 +341,8 @@ export default function WorkerDesk() {
         </DialogContent>
       </Dialog>
 
+      <TodayAlert />
+
       {/* Orders list */}
       <div className="max-w-2xl mx-auto px-4 mt-5 space-y-3">
         {isLoading ? (
@@ -373,6 +379,9 @@ export default function WorkerDesk() {
                     <span className="flex items-center gap-1">
                       <CalendarDays className="w-3 h-3" />
                       {formatDate(order.deliveryDate)}
+                      {order.deliveryTime && (
+                        <span className="text-amber-600 font-medium">⏰ {order.deliveryTime}</span>
+                      )}
                     </span>
                   )}
                 </div>

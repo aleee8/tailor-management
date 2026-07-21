@@ -13,6 +13,7 @@ export interface OrderInput {
   /** @minimum 1 */
   piecesCount: number;
   deliveryDate?: string;
+  deliveryTime?: string;
   /** @minimum 0 */
   price: number;
   /** @minimum 0 */

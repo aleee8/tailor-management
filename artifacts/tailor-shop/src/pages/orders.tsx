@@ -16,6 +16,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useCurrency } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
+import { TodayAlert } from "@/components/today-alert";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +63,7 @@ type NewOrderForm = {
   price: string;
   paidAmount: string;
   deliveryDate: string;
+  deliveryTime: string;
   notes: string;
 };
 
@@ -75,6 +77,7 @@ const emptyForm: NewOrderForm = {
   price: "",
   paidAmount: "",
   deliveryDate: "",
+  deliveryTime: "",
   notes: "",
 };
 
@@ -169,6 +172,7 @@ export default function Orders() {
           workerId: form.workerId ? parseInt(form.workerId) : undefined,
           bagColor: form.bagColor || undefined,
           deliveryDate: form.deliveryDate || undefined,
+          deliveryTime: form.deliveryTime || undefined,
           paidAmount: form.paidAmount ? parseFloat(form.paidAmount) : undefined,
           notes: form.notes || undefined,
         }
@@ -223,6 +227,7 @@ export default function Orders() {
 
   return (
     <div className="space-y-6 relative">
+      <TodayAlert />
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">الطلبيات</h1>
         <Button className="gap-2" onClick={handleOpenNew}>
@@ -330,7 +335,10 @@ export default function Orders() {
                           {formatDateTime(order.createdAt)}
                         </td>
                         <td className="p-3 text-muted-foreground whitespace-nowrap">
-                          {formatDate(order.deliveryDate)}
+                          <div>{formatDate(order.deliveryDate)}</div>
+                          {order.deliveryTime && (
+                            <div className="text-xs text-amber-600 font-medium">⏰ {order.deliveryTime}</div>
+                          )}
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="flex flex-col">
@@ -562,14 +570,22 @@ export default function Orders() {
               </div>
             </div>
 
-            {/* Delivery date */}
+            {/* Delivery date + time */}
             <div className="space-y-1.5">
-              <Label>تاريخ التسليم</Label>
-              <Input
-                type="date"
-                value={form.deliveryDate}
-                onChange={e => setForm(f => ({ ...f, deliveryDate: e.target.value }))}
-              />
+              <Label>موعد التسليم <span className="text-muted-foreground text-xs font-normal">(اختياري)</span></Label>
+              <div className="grid grid-cols-2 gap-2">
+                <Input
+                  type="date"
+                  value={form.deliveryDate}
+                  onChange={e => setForm(f => ({ ...f, deliveryDate: e.target.value }))}
+                />
+                <Input
+                  type="time"
+                  value={form.deliveryTime}
+                  onChange={e => setForm(f => ({ ...f, deliveryTime: e.target.value }))}
+                  placeholder="وقت التسليم"
+                />
+              </div>
             </div>
 
             {/* Notes */}
