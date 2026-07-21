@@ -26,6 +26,8 @@ const RECEPTION_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "GET",   pathPattern: /^\/orders.*/ },
   { method: "POST",  pathPattern: /^\/orders$/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/price$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/status$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/assign$/ },
   { method: "GET",   pathPattern: /^\/customers.*/ },
   { method: "POST",  pathPattern: /^\/customers$/ },
   { method: "PATCH", pathPattern: /^\/customers\/\d+$/ },
