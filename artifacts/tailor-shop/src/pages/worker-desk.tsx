@@ -19,7 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Scissors, LogOut, ScanLine, CheckCircle2, RotateCcw,
-  User, Package, Loader2, X, CalendarDays,
+  User, Package, Loader2, X, CalendarDays, HardHat,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
@@ -176,6 +176,12 @@ export default function WorkerDesk() {
                 <div className="flex items-center gap-2">
                   <User className="w-4 h-4 text-muted-foreground" />
                   <span className="font-medium">{scannedOrder.customerName || "—"}</span>
+                </div>
+                <div className="flex items-center gap-2">
+                  <HardHat className="w-4 h-4 text-muted-foreground" />
+                  <span className={scannedOrder.workerName ? "font-medium" : "text-muted-foreground"}>
+                    {scannedOrder.workerName || "غير محدد"}
+                  </span>
                 </div>
                 <div className="text-muted-foreground">
                   {scannedOrder.piecesCount} قطعة{scannedOrder.bagColor ? ` — كيس ${scannedOrder.bagColor}` : ""}
