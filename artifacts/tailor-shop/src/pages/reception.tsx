@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { useLocation } from "wouter";
 import {
   useListOrders,
@@ -7,9 +7,10 @@ import {
   useListCustomers,
   useCreateCustomer,
   useUpdateOrderStatus,
+  useScanOrderBarcode,
   OrderStatus,
 } from "@workspace/api-client-react";
-import { getListOrdersQueryKey } from "@workspace/api-client-react";
+import { getListOrdersQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -18,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
@@ -73,6 +74,31 @@ export default function Reception() {
   });
 
   const updateStatus = useUpdateOrderStatus();
+
+  // Barcode scan state
+  const [scanInput, setScanInput]     = useState("");
+  const [scanQuery, setScanQuery]     = useState("");
+  const [scanDialogOpen, setScanDialogOpen] = useState(false);
+  const scanRef = useRef<HTMLInputElement>(null);
+
+  const { data: scannedOrder, isFetching: scanning } = useScanOrderBarcode(scanQuery, {
+    query: { enabled: !!scanQuery, retry: false } as any,
+  });
+
+  const closeScanDialog = () => {
+    setScanDialogOpen(false);
+    setScanQuery("");
+    setScanInput("");
+    scanRef.current?.focus();
+  };
+
+  const handleScan = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = scanInput.trim();
+    if (!q) return;
+    setScanQuery(q);
+    setScanDialogOpen(true);
+  };
 
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
 
@@ -192,6 +218,25 @@ export default function Reception() {
           طلبية جديدة
         </Button>
 
+        {/* Barcode scan bar */}
+        <form onSubmit={handleScan} className="flex gap-2">
+          <div className="relative flex-1">
+            <ScanLine className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+            <Input
+              ref={scanRef}
+              value={scanInput}
+              onChange={e => setScanInput(e.target.value)}
+              placeholder="امسح الباركود أو اكتب رقم الطلبية..."
+              className="pr-9 h-11"
+              autoComplete="off"
+            />
+          </div>
+          <Button type="submit" variant="outline" className="h-11 px-4 gap-1.5" disabled={scanning}>
+            {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
+            بحث
+          </Button>
+        </form>
+
         {/* Orders list */}
         {isLoading ? (
           <div className="flex justify-center py-12">
@@ -260,22 +305,98 @@ export default function Reception() {
                   </Badge>
                 </div>
 
-                {/* Delivered button — only for active orders */}
-                {(order.status === OrderStatus.ready || order.status === OrderStatus.in_progress) && (
-                  <Button
-                    className="w-full mt-2 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
-                    disabled={updateStatus.isPending}
-                    onClick={() => markDelivered(order.id)}
-                  >
-                    <PackageCheck className="w-4 h-4" />
-                    تم التسليم
-                  </Button>
-                )}
               </CardContent>
             </Card>
           ))
         )}
       </div>
+
+      {/* Barcode scan dialog */}
+      <Dialog open={scanDialogOpen} onOpenChange={v => { if (!v) closeScanDialog(); }}>
+        <DialogContent className="max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ScanLine className="w-5 h-5 text-primary" />
+              نتيجة المسح
+            </DialogTitle>
+          </DialogHeader>
+          {scanning && (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            </div>
+          )}
+          {!scanning && !scannedOrder && scanQuery && (
+            <p className="text-center text-muted-foreground py-6">لم يتم العثور على الطلبية</p>
+          )}
+          {!scanning && scannedOrder && (
+            <div className="space-y-3">
+              {/* Customer + order number */}
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <User className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <span className="font-bold text-base truncate">{scannedOrder.customerName || "—"}</span>
+                  </div>
+                  <div className="font-mono text-xs text-muted-foreground">{scannedOrder.orderNumber}</div>
+                </div>
+                <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
+                  {STATUS_ARABIC[scannedOrder.status]}
+                </Badge>
+              </div>
+
+              {/* Details */}
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <span>{scannedOrder.piecesCount} قطعة</span>
+                {scannedOrder.bagColor && <span>كيس {scannedOrder.bagColor}</span>}
+                {scannedOrder.workerName && <span>العامل: {scannedOrder.workerName}</span>}
+              </div>
+
+              {/* Delivery */}
+              {(scannedOrder.deliveryDate || scannedOrder.deliveryTime) && (
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <CalendarDays className="w-3 h-3" />
+                  {formatDate(scannedOrder.deliveryDate)}
+                  {scannedOrder.deliveryTime && (
+                    <span className="text-amber-600 font-medium mr-1">⏰ {scannedOrder.deliveryTime}</span>
+                  )}
+                </div>
+              )}
+
+              {/* Price */}
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-semibold">{formatCurrency(Number(scannedOrder.price))}</span>
+                {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
+                  <span className="text-rose-500 text-xs">
+                    متبقي: {formatCurrency(Number(scannedOrder.price) - Number(scannedOrder.paidAmount))}
+                  </span>
+                )}
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex gap-2 pt-1">
+                {scannedOrder.status !== OrderStatus.delivered ? (
+                  <Button
+                    className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
+                    disabled={updateStatus.isPending}
+                    onClick={() => {
+                      markDelivered(scannedOrder.id);
+                      closeScanDialog();
+                    }}
+                  >
+                    <PackageCheck className="w-4 h-4" />
+                    تم التسليم
+                  </Button>
+                ) : (
+                  <p className="flex-1 text-center text-sm text-muted-foreground py-2">تم تسليم هذه الطلبية</p>
+                )}
+                <Button variant="outline" onClick={closeScanDialog}>
+                  <XIcon className="w-4 h-4" />
+                </Button>
+              </div>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
 
       {/* New order dialog */}
       <Dialog open={open} onOpenChange={setOpen}>

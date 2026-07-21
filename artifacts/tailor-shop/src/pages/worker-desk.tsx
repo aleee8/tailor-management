@@ -19,7 +19,7 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Scissors, LogOut, ScanLine, CheckCircle2, RotateCcw,
+  Scissors, LogOut, ScanLine, CheckCircle2, RotateCcw, PackageCheck,
   User, Package, Loader2, X, CalendarDays, HardHat, Pencil, Check, ClipboardList,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
@@ -321,7 +321,7 @@ export default function WorkerDesk() {
               </div>
 
               {/* Status buttons */}
-              <div className="flex gap-2 pt-1">
+              <div className="flex gap-2 pt-1 flex-wrap">
                 {scannedOrder.status !== OrderStatus.delivered && (<>
                   <Button
                     className="flex-1 gap-1.5"
@@ -341,6 +341,15 @@ export default function WorkerDesk() {
                   >
                     <CheckCircle2 className="w-4 h-4" />
                     جاهزة
+                  </Button>
+                  <Button
+                    className="flex-1 gap-1.5 bg-gray-700 hover:bg-gray-800 text-white"
+                    variant="default"
+                    disabled={updateStatus.isPending}
+                    onClick={() => setStatus(scannedOrder.id, OrderStatus.delivered)}
+                  >
+                    <PackageCheck className="w-4 h-4" />
+                    تم التسليم
                   </Button>
                 </>)}
                 <Button variant="ghost" size="icon" onClick={closeDialog}><X className="w-4 h-4" /></Button>
@@ -469,6 +478,15 @@ export default function WorkerDesk() {
                     >
                       <CheckCircle2 className="w-4 h-4" />
                       جاهزة
+                    </Button>
+                    <Button
+                      className="flex-1 h-10 gap-1.5 bg-gray-700 hover:bg-gray-800 text-white"
+                      variant="default"
+                      disabled={updateStatus.isPending}
+                      onClick={() => setStatus(order.id, OrderStatus.delivered)}
+                    >
+                      <PackageCheck className="w-4 h-4" />
+                      تسليم
                     </Button>
                   </div>
                 )}
