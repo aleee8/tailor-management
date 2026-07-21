@@ -334,9 +334,8 @@ export default function WorkerDesk() {
                     قيد العمل
                   </Button>
                   <Button
-                    className="flex-1 gap-1.5"
-                    variant={scannedOrder.status === OrderStatus.ready ? "default" : "outline"}
-                    style={scannedOrder.status === OrderStatus.ready ? { background: "#16a34a" } : {}}
+                    className="flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
+                    variant="default"
                     disabled={updateStatus.isPending || scannedOrder.status === OrderStatus.ready}
                     onClick={() => setStatus(scannedOrder.id, OrderStatus.ready)}
                   >
@@ -463,9 +462,8 @@ export default function WorkerDesk() {
                       قيد العمل
                     </Button>
                     <Button
-                      className="flex-1 h-10 gap-1.5"
-                      variant={order.status === OrderStatus.ready ? "default" : "outline"}
-                      style={order.status === OrderStatus.ready ? { background: "#16a34a" } : {}}
+                      className="flex-1 h-10 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
+                      variant="default"
                       disabled={updateStatus.isPending || order.status === OrderStatus.ready}
                       onClick={() => setStatus(order.id, OrderStatus.ready)}
                     >
