@@ -167,33 +167,70 @@ export default function WorkerDesk() {
           </DialogHeader>
           {scannedOrder && (
             <div className="space-y-4">
+              {/* Status badge */}
               <div className="flex items-center gap-2">
                 <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
                   {STATUS_ARABIC[scannedOrder.status]}
                 </Badge>
               </div>
-              <div className="space-y-2 text-sm">
+
+              {/* Info rows */}
+              <div className="space-y-2.5 text-sm">
+                {/* Customer */}
                 <div className="flex items-center gap-2">
-                  <User className="w-4 h-4 text-muted-foreground" />
+                  <User className="w-4 h-4 text-muted-foreground shrink-0" />
                   <span className="font-medium">{scannedOrder.customerName || "—"}</span>
                 </div>
-                <div className="flex items-center gap-2">
-                  <HardHat className="w-4 h-4 text-muted-foreground" />
-                  <span className={scannedOrder.workerName ? "font-medium" : "text-muted-foreground"}>
-                    {scannedOrder.workerName || "غير محدد"}
-                  </span>
+
+                {/* Pieces + bag */}
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <Package className="w-4 h-4 shrink-0" />
+                  <span>{scannedOrder.piecesCount} قطعة{scannedOrder.bagColor ? ` — كيس ${scannedOrder.bagColor}` : ""}</span>
                 </div>
-                <div className="text-muted-foreground">
-                  {scannedOrder.piecesCount} قطعة{scannedOrder.bagColor ? ` — كيس ${scannedOrder.bagColor}` : ""}
+
+                {/* Date received */}
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <CalendarDays className="w-4 h-4 shrink-0" />
+                  <span>استلام: <span className="text-foreground font-medium">{formatDate(scannedOrder.createdAt)}</span></span>
                 </div>
-                {scannedOrder.deliveryDate && (
-                  <div className="flex items-center gap-1 text-muted-foreground">
-                    <CalendarDays className="w-3.5 h-3.5" />
-                    {formatDate(scannedOrder.deliveryDate)}
-                  </div>
-                )}
+
+                {/* Delivery date */}
+                <div className="flex items-center gap-2 text-muted-foreground">
+                  <CalendarDays className="w-4 h-4 shrink-0 text-amber-500" />
+                  <span>تسليم: <span className={scannedOrder.deliveryDate ? "text-foreground font-medium" : "italic"}>
+                    {scannedOrder.deliveryDate ? formatDate(scannedOrder.deliveryDate) : "غير محدد"}
+                  </span></span>
+                </div>
               </div>
-              <div className="flex gap-2">
+
+              {/* Worker reassignment */}
+              <div className="space-y-1.5">
+                <p className="text-xs text-muted-foreground font-medium">العامل المكلف</p>
+                <div className="flex items-center gap-2">
+                  <Select
+                    value={scannedOrder.workerId ? String(scannedOrder.workerId) : "none"}
+                    onValueChange={v => handleAssign(scannedOrder.id, v === "none" ? null : parseInt(v))}
+                    disabled={assigning === scannedOrder.id}
+                  >
+                    <SelectTrigger className="h-9 text-sm flex-1">
+                      <div className="flex items-center gap-2">
+                        <HardHat className="w-4 h-4 text-muted-foreground" />
+                        <SelectValue placeholder="غير محدد" />
+                      </div>
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem value="none">— غير محدد —</SelectItem>
+                      {workers.filter(w => w.active).map(w => (
+                        <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
+                      ))}
+                    </SelectContent>
+                  </Select>
+                  {assigning === scannedOrder.id && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
+                </div>
+              </div>
+
+              {/* Action buttons */}
+              <div className="flex gap-2 pt-1">
                 {scannedOrder.status !== OrderStatus.delivered && (
                   <Button
                     className={`flex-1 ${scannedOrder.status === OrderStatus.ready ? "" : "bg-emerald-600 hover:bg-emerald-700 text-white"}`}
