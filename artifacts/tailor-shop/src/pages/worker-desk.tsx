@@ -84,7 +84,6 @@ export default function WorkerDesk() {
     useScanOrderBarcode(scanQuery, { query: { enabled: !!scanQuery, retry: false } as any });
 
   React.useEffect(() => { if (scannedOrder && !scanLoading) setDialogOpen(true); }, [scannedOrder, scanLoading]);
-  React.useEffect(() => { if (scanError && scanQuery) toast.error("طلبية غير موجودة"); }, [scanError, scanQuery]);
 
   const handleScan = (e: React.FormEvent) => {
     e.preventDefault();
@@ -93,6 +92,7 @@ export default function WorkerDesk() {
     queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(code) });
     setScanQuery(code);
     setScanInput("");
+    setDialogOpen(true);
   };
 
   const closeDialog = () => {
@@ -103,6 +103,14 @@ export default function WorkerDesk() {
   };
 
   const activeOrders = orders.filter(o => o.status !== OrderStatus.delivered);
+
+  // Name-based search from loaded orders
+  const nameMatches = scanQuery && !scannedOrder && !scanLoading
+    ? orders.filter(o =>
+        o.customerName?.toLowerCase().includes(scanQuery.toLowerCase()) &&
+        o.status !== OrderStatus.delivered,
+      )
+    : [];
 
   const setStatus = (orderId: number, target: OrderStatus) => {
     updateStatus.mutate(
@@ -203,7 +211,7 @@ export default function WorkerDesk() {
               ref={scanRef}
               value={scanInput}
               onChange={e => setScanInput(e.target.value)}
-              placeholder="امسح باركود الطلبية..."
+              placeholder="امسح الباركود أو ابحث بالاسم..."
               className="pr-9 font-mono text-sm h-9"
               autoComplete="off"
               autoCorrect="off"
@@ -222,9 +230,69 @@ export default function WorkerDesk() {
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
               <Package className="w-5 h-5 text-primary" />
-              {scannedOrder?.orderNumber}
+              {scannedOrder ? scannedOrder.orderNumber : scanQuery ? `نتائج: ${scanQuery}` : "بحث"}
             </DialogTitle>
           </DialogHeader>
+
+          {/* Loading */}
+          {scanLoading && (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            </div>
+          )}
+
+          {/* Name results list */}
+          {!scanLoading && !scannedOrder && nameMatches.length > 0 && (
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+              <p className="text-xs text-muted-foreground">{nameMatches.length} نتيجة</p>
+              {nameMatches.map(order => (
+                <div key={order.id} className="border rounded-lg p-3 space-y-2 bg-muted/20">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-sm">{order.customerName || "—"}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                    </div>
+                    <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
+                      {STATUS_ARABIC[order.status]}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
+                    <span>{order.piecesCount} قطعة</span>
+                    {order.bagColor && <span>كيس {order.bagColor}</span>}
+                    {order.workerName && <span>العامل: {order.workerName}</span>}
+                  </div>
+                  {order.status !== OrderStatus.delivered && (
+                    <div className="flex gap-1.5">
+                      <Button size="sm" className="flex-1 gap-1 text-xs"
+                        variant={order.status === OrderStatus.in_progress ? "default" : "outline"}
+                        style={order.status === OrderStatus.in_progress ? { background: "#2563eb" } : {}}
+                        disabled={updateStatus.isPending || order.status === OrderStatus.in_progress}
+                        onClick={() => setStatus(order.id, OrderStatus.in_progress)}>
+                        <RotateCcw className="w-3 h-3" />قيد العمل
+                      </Button>
+                      <Button size="sm" className="flex-1 gap-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                        disabled={updateStatus.isPending || order.status === OrderStatus.ready}
+                        onClick={() => setStatus(order.id, OrderStatus.ready)}>
+                        <CheckCircle2 className="w-3 h-3" />جاهزة
+                      </Button>
+                      <Button size="sm" className="flex-1 gap-1 text-xs bg-gray-700 hover:bg-gray-800 text-white"
+                        disabled={updateStatus.isPending}
+                        onClick={() => setStatus(order.id, OrderStatus.delivered)}>
+                        <PackageCheck className="w-3 h-3" />تسليم
+                      </Button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Not found */}
+          {!scanLoading && !scannedOrder && nameMatches.length === 0 && scanQuery && (
+            <p className="text-center text-muted-foreground py-6">لم يتم العثور على نتائج</p>
+          )}
+
+          {/* Single barcode result */}
           {scannedOrder && (
             <div className="space-y-4">
               {/* Status */}
