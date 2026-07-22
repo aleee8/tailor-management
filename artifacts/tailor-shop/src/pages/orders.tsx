@@ -11,7 +11,7 @@ import {
   OrderStatus,
   Order
 } from "@workspace/api-client-react";
-import { getListCustomersQueryKey, useScanOrderBarcode, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
+import { getListCustomersQueryKey, useScanOrderBarcode, getScanOrderBarcodeQueryKey, useCreatePayment } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useCurrency } from "@/lib/currency";
@@ -127,10 +127,32 @@ export default function Orders() {
       )
     : [];
 
+  const createPayment = useCreatePayment();
+  const [payInputs, setPayInputs] = useState<Record<number, string>>({});
+
+  const handlePay = (orderId: number, maxAmount: number) => {
+    const amount = parseFloat(payInputs[orderId] ?? "");
+    if (isNaN(amount) || amount <= 0) { toast.error("الرجاء إدخال مبلغ صحيح"); return; }
+    if (amount > maxAmount) { toast.error("المبلغ أكبر من الدين المتبقي"); return; }
+    createPayment.mutate(
+      { data: { orderId, amount } },
+      {
+        onSuccess: () => {
+          toast.success("تم تسجيل الدفعة ✓");
+          setPayInputs(p => { const n = { ...p }; delete n[orderId]; return n; });
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+        },
+        onError: () => toast.error("حدث خطأ"),
+      }
+    );
+  };
+
   const closeScanDialog = () => {
     setScanDialogOpen(false);
     setScanQuery("");
     setScanInput("");
+    setPayInputs({});
     scanRef.current?.focus();
   };
 
@@ -331,12 +353,34 @@ export default function Orders() {
                   {scannedOrder.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {scannedOrder.deliveryTime}</span>}
                 </div>
               )}
-              <div className="flex items-center gap-2 text-sm">
-                <span className="font-semibold">{formatCurrency(Number(scannedOrder.price))}</span>
-                {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
-                  <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(scannedOrder.price) - Number(scannedOrder.paidAmount))}</span>
-                )}
-              </div>
+              {(() => {
+                const remaining = Number(scannedOrder.price) - Number(scannedOrder.paidAmount);
+                return (
+                  <div className="space-y-2">
+                    <div className="flex items-center gap-2 text-sm">
+                      <span className="font-semibold">{formatCurrency(Number(scannedOrder.price))}</span>
+                      {remaining > 0 && <span className="text-rose-500 text-xs">متبقي: {formatCurrency(remaining)}</span>}
+                      {remaining <= 0 && <span className="text-emerald-600 text-xs">مدفوع بالكامل</span>}
+                    </div>
+                    {remaining > 0 && (
+                      <div className="flex gap-2">
+                        <Input
+                          type="number" min="0.01" step="0.01"
+                          placeholder={`المبلغ (max ${formatCurrency(remaining)})`}
+                          value={payInputs[scannedOrder.id] ?? ""}
+                          onChange={e => setPayInputs(p => ({ ...p, [scannedOrder.id]: e.target.value }))}
+                          className="h-9 text-sm"
+                        />
+                        <Button className="h-9 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                          disabled={createPayment.isPending}
+                          onClick={() => handlePay(scannedOrder.id, remaining)}>
+                          دفع
+                        </Button>
+                      </div>
+                    )}
+                  </div>
+                );
+              })()}
               <div className="flex gap-2 pt-1">
                 {scannedOrder.status !== OrderStatus.delivered ? (
                   <Button className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
@@ -384,12 +428,34 @@ export default function Orders() {
                       {order.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>}
                     </div>
                   )}
-                  <div className="flex items-center gap-2 text-xs">
-                    <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
-                    {Number(order.price) > Number(order.paidAmount) && (
-                      <span className="text-rose-500">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
-                    )}
-                  </div>
+                  {(() => {
+                    const remaining = Number(order.price) - Number(order.paidAmount);
+                    return (
+                      <div className="space-y-1.5">
+                        <div className="flex items-center gap-2 text-xs">
+                          <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+                          {remaining > 0 && <span className="text-rose-500">متبقي: {formatCurrency(remaining)}</span>}
+                          {remaining <= 0 && <span className="text-emerald-600">مدفوع بالكامل</span>}
+                        </div>
+                        {remaining > 0 && (
+                          <div className="flex gap-1.5">
+                            <Input
+                              type="number" min="0.01" step="0.01"
+                              placeholder={formatCurrency(remaining)}
+                              value={payInputs[order.id] ?? ""}
+                              onChange={e => setPayInputs(p => ({ ...p, [order.id]: e.target.value }))}
+                              className="h-8 text-xs"
+                            />
+                            <Button size="sm" className="h-8 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+                              disabled={createPayment.isPending}
+                              onClick={() => handlePay(order.id, remaining)}>
+                              دفع
+                            </Button>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })()}
                   {order.status !== OrderStatus.delivered && (
                     <Button size="sm" className="w-full gap-2 bg-gray-700 hover:bg-gray-800 text-white"
                       disabled={updateStatus.isPending}
