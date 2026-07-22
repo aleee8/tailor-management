@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef } from "react";
 import { motion } from "framer-motion";
 import { 
   useListOrders, 
@@ -11,7 +11,7 @@ import {
   OrderStatus,
   Order
 } from "@workspace/api-client-react";
-import { getListCustomersQueryKey } from "@workspace/api-client-react";
+import { getListCustomersQueryKey, useScanOrderBarcode, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useCurrency } from "@/lib/currency";
@@ -24,7 +24,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2 } from "lucide-react";
+import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, User, CalendarDays, PackageCheck, X as XIcon } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -110,6 +110,38 @@ export default function Orders() {
   const createCustomer = useCreateCustomer();
   const deleteOrder = useDeleteOrder();
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = React.useState<number | null>(null);
+
+  // Barcode / name scan
+  const [scanInput, setScanInput] = useState("");
+  const [scanQuery, setScanQuery] = useState("");
+  const [scanDialogOpen, setScanDialogOpen] = useState(false);
+  const scanRef = useRef<HTMLInputElement>(null);
+
+  const { data: scannedOrder, isFetching: scanLoading } = useScanOrderBarcode(scanQuery, {
+    query: { enabled: !!scanQuery, retry: false } as any,
+  });
+
+  const nameMatches = scanQuery && !scannedOrder && !scanLoading
+    ? (orders ?? []).filter(o =>
+        o.customerName?.toLowerCase().includes(scanQuery.toLowerCase()),
+      )
+    : [];
+
+  const closeScanDialog = () => {
+    setScanDialogOpen(false);
+    setScanQuery("");
+    setScanInput("");
+    scanRef.current?.focus();
+  };
+
+  const handleScan = (e: React.FormEvent) => {
+    e.preventDefault();
+    const q = scanInput.trim();
+    if (!q) return;
+    queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(q) });
+    setScanQuery(q);
+    setScanDialogOpen(true);
+  };
 
   // Filtered customer list for combobox
   const filteredCustomers = (customers ?? []).filter(c =>
@@ -229,7 +261,24 @@ export default function Orders() {
     <div className="space-y-6 relative">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">الطلبيات</h1>
-        <div className="flex items-center gap-2">
+        <div className="flex flex-col sm:flex-row items-stretch sm:items-center gap-2">
+          {/* Scan bar */}
+          <form onSubmit={handleScan} className="flex gap-2">
+            <div className="relative">
+              <ScanLine className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
+              <Input
+                ref={scanRef}
+                value={scanInput}
+                onChange={e => setScanInput(e.target.value)}
+                placeholder="باركود أو اسم..."
+                className="pr-9 h-10 w-44"
+                autoComplete="off"
+              />
+            </div>
+            <Button type="submit" variant="outline" className="h-10 px-3 gap-1.5" disabled={scanLoading}>
+              {scanLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
+            </Button>
+          </form>
           <OverdueAlertButton />
           <TodayAlertButton />
           <Button className="gap-2" onClick={handleOpenNew}>
@@ -238,6 +287,132 @@ export default function Orders() {
           </Button>
         </div>
       </div>
+
+      {/* Scan dialog */}
+      <Dialog open={scanDialogOpen} onOpenChange={v => { if (!v) closeScanDialog(); }}>
+        <DialogContent className="max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <ScanLine className="w-5 h-5 text-primary" />
+              {scannedOrder ? scannedOrder.orderNumber : scanQuery ? `نتائج: ${scanQuery}` : "بحث"}
+            </DialogTitle>
+          </DialogHeader>
+
+          {scanLoading && (
+            <div className="flex justify-center py-8">
+              <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
+            </div>
+          )}
+
+          {/* Single barcode result */}
+          {!scanLoading && scannedOrder && (
+            <div className="space-y-3 border rounded-lg p-3 bg-muted/20">
+              <div className="flex items-start justify-between gap-2">
+                <div className="space-y-0.5 min-w-0">
+                  <div className="flex items-center gap-2">
+                    <User className="w-4 h-4 text-muted-foreground shrink-0" />
+                    <span className="font-bold text-base truncate">{scannedOrder.customerName || "—"}</span>
+                  </div>
+                  <div className="font-mono text-xs text-muted-foreground">{scannedOrder.orderNumber}</div>
+                </div>
+                <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
+                  {STATUS_ARABIC[scannedOrder.status]}
+                </Badge>
+              </div>
+              <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
+                <span>{scannedOrder.piecesCount} قطعة</span>
+                {scannedOrder.bagColor && <span>كيس {scannedOrder.bagColor}</span>}
+                {scannedOrder.workerName && <span>العامل: {scannedOrder.workerName}</span>}
+              </div>
+              {(scannedOrder.deliveryDate || scannedOrder.deliveryTime) && (
+                <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                  <CalendarDays className="w-3 h-3" />
+                  {formatDate(scannedOrder.deliveryDate)}
+                  {scannedOrder.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {scannedOrder.deliveryTime}</span>}
+                </div>
+              )}
+              <div className="flex items-center gap-2 text-sm">
+                <span className="font-semibold">{formatCurrency(Number(scannedOrder.price))}</span>
+                {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
+                  <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(scannedOrder.price) - Number(scannedOrder.paidAmount))}</span>
+                )}
+              </div>
+              <div className="flex gap-2 pt-1">
+                {scannedOrder.status !== OrderStatus.delivered ? (
+                  <Button className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
+                    disabled={updateStatus.isPending}
+                    onClick={() => {
+                      updateStatus.mutate({ id: scannedOrder.id, data: { status: OrderStatus.delivered } }, {
+                        onSuccess: () => { toast.success("تم التسليم ✓"); queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() }); closeScanDialog(); },
+                        onError: () => toast.error("حدث خطأ"),
+                      });
+                    }}>
+                    <PackageCheck className="w-4 h-4" />تم التسليم
+                  </Button>
+                ) : (
+                  <p className="flex-1 text-center text-sm text-muted-foreground py-1">تم تسليم هذه الطلبية</p>
+                )}
+                <Button variant="outline" onClick={closeScanDialog}><XIcon className="w-4 h-4" /></Button>
+              </div>
+            </div>
+          )}
+
+          {/* Name matches list */}
+          {!scanLoading && !scannedOrder && nameMatches.length > 0 && (
+            <div className="space-y-3 max-h-[60vh] overflow-y-auto">
+              <p className="text-xs text-muted-foreground">{nameMatches.length} نتيجة</p>
+              {nameMatches.map(order => (
+                <div key={order.id} className="border rounded-lg p-3 space-y-2 bg-muted/20">
+                  <div className="flex items-center justify-between gap-2">
+                    <div>
+                      <div className="font-bold text-sm">{order.customerName || "—"}</div>
+                      <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                    </div>
+                    <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
+                      {STATUS_ARABIC[order.status]}
+                    </Badge>
+                  </div>
+                  <div className="text-xs text-muted-foreground flex flex-wrap gap-x-3">
+                    <span>{order.piecesCount} قطعة</span>
+                    {order.bagColor && <span>كيس {order.bagColor}</span>}
+                    {order.workerName && <span>العامل: {order.workerName}</span>}
+                  </div>
+                  {(order.deliveryDate || order.deliveryTime) && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <CalendarDays className="w-3 h-3" />
+                      {formatDate(order.deliveryDate)}
+                      {order.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>}
+                    </div>
+                  )}
+                  <div className="flex items-center gap-2 text-xs">
+                    <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+                    {Number(order.price) > Number(order.paidAmount) && (
+                      <span className="text-rose-500">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+                    )}
+                  </div>
+                  {order.status !== OrderStatus.delivered && (
+                    <Button size="sm" className="w-full gap-2 bg-gray-700 hover:bg-gray-800 text-white"
+                      disabled={updateStatus.isPending}
+                      onClick={() => {
+                        updateStatus.mutate({ id: order.id, data: { status: OrderStatus.delivered } }, {
+                          onSuccess: () => { toast.success("تم التسليم ✓"); queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() }); },
+                          onError: () => toast.error("حدث خطأ"),
+                        });
+                      }}>
+                      <PackageCheck className="w-3.5 h-3.5" />تم التسليم
+                    </Button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+
+          {/* Nothing found */}
+          {!scanLoading && !scannedOrder && nameMatches.length === 0 && scanQuery && (
+            <p className="text-center text-muted-foreground py-6">لم يتم العثور على نتائج</p>
+          )}
+        </DialogContent>
+      </Dialog>
 
       <Card>
         <CardContent className="p-4 sm:p-6 space-y-4">
