@@ -21,7 +21,8 @@ function printInPage(innerHtml: string, bodyStyles: string) {
     @media print {
       body > *:not(#__print_root__) { display: none !important; }
       #__print_root__ { display: block !important; }
-      @page { size: 80mm auto; margin: 0; }
+      @page { size: 80mm portrait; margin: 0; }
+      html, body { width: 80mm; }
     }
     #__print_root__ { display: none; }
   `;
