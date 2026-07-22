@@ -10,13 +10,23 @@ import {
   ScanLine,
   Menu,
   Scissors,
-  LogOut
+  LogOut,
+  Trash2,
+  AlertTriangle,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
+import {
+  Dialog, DialogContent, DialogHeader, DialogTitle,
+  DialogDescription, DialogFooter,
+} from "@/components/ui/dialog";
+import { Checkbox } from "@/components/ui/checkbox";
+import { Label } from "@/components/ui/label";
 import { useCurrency, type Currency } from "@/lib/currency";
 import { useAuth } from "@/lib/auth";
+import { getStoredToken } from "@/lib/auth";
+import { useQueryClient } from "@tanstack/react-query";
 
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -69,6 +79,153 @@ function LogoutButton() {
   );
 }
 
+function ResetDataDialog() {
+  const queryClient = useQueryClient();
+  const [open, setOpen] = React.useState(false);
+  const [confirm, setConfirm] = React.useState(false);
+  const [loading, setLoading] = React.useState(false);
+  const [error, setError] = React.useState("");
+  const [done, setDone] = React.useState(false);
+
+  const [sel, setSel] = React.useState({
+    orders: true,
+    workerHours: true,
+    customers: false,
+    workers: false,
+  });
+
+  const noneSelected = !sel.orders && !sel.workerHours && !sel.customers && !sel.workers;
+
+  function toggle(k: keyof typeof sel) {
+    setSel(p => ({ ...p, [k]: !p[k] }));
+  }
+
+  async function handleReset() {
+    setLoading(true);
+    setError("");
+    try {
+      const token = getStoredToken();
+      const res = await fetch("/api/admin/reset", {
+        method: "POST",
+        headers: {
+          "Content-Type": "application/json",
+          ...(token ? { Authorization: `Bearer ${token}` } : {}),
+        },
+        body: JSON.stringify(sel),
+      });
+      if (!res.ok) {
+        const j = await res.json().catch(() => ({}));
+        throw new Error(j.error ?? "فشل الحذف");
+      }
+      await queryClient.invalidateQueries();
+      setDone(true);
+    } catch (e: any) {
+      setError(e.message ?? "حدث خطأ");
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  function handleClose() {
+    setOpen(false);
+    setConfirm(false);
+    setError("");
+    setDone(false);
+    setSel({ orders: true, workerHours: true, customers: false, workers: false });
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors"
+      >
+        <Trash2 className="w-4 h-4" />
+        مسح البيانات
+      </button>
+
+      <Dialog open={open} onOpenChange={handleClose}>
+        <DialogContent dir="rtl" className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-rose-500">
+              <AlertTriangle className="w-5 h-5" />
+              مسح البيانات
+            </DialogTitle>
+            <DialogDescription>
+              اختر ما تريد حذفه. هذا الإجراء <strong>لا يمكن التراجع عنه</strong>.
+            </DialogDescription>
+          </DialogHeader>
+
+          {done ? (
+            <div className="py-6 text-center">
+              <p className="text-emerald-500 font-semibold text-lg">✓ تم المسح بنجاح</p>
+              <p className="text-muted-foreground text-sm mt-1">تم حذف البيانات المختارة</p>
+            </div>
+          ) : (
+            <>
+              <div className="space-y-3 py-2">
+                {([
+                  { key: "orders",      label: "الطلبيات والمدفوعات", desc: "كل الطلبيات ومبالغ الدفع" },
+                  { key: "workerHours", label: "ساعات العمال",         desc: "سجل ساعات العمل والرواتب" },
+                  { key: "customers",   label: "الزبائن",               desc: "جميع بيانات الزبائن" },
+                  { key: "workers",     label: "العمال",                desc: "جميع بيانات العمال" },
+                ] as { key: keyof typeof sel; label: string; desc: string }[]).map(item => (
+                  <div
+                    key={item.key}
+                    onClick={() => toggle(item.key)}
+                    className={cn(
+                      "flex items-start gap-3 p-3 rounded-lg border cursor-pointer transition-colors",
+                      sel[item.key] ? "border-rose-500/50 bg-rose-500/5" : "border-border hover:bg-muted/40"
+                    )}
+                  >
+                    <Checkbox
+                      checked={sel[item.key]}
+                      onCheckedChange={() => toggle(item.key)}
+                      className="mt-0.5"
+                    />
+                    <div>
+                      <p className="font-medium text-sm">{item.label}</p>
+                      <p className="text-xs text-muted-foreground">{item.desc}</p>
+                    </div>
+                  </div>
+                ))}
+              </div>
+
+              <div
+                onClick={() => setConfirm(p => !p)}
+                className={cn(
+                  "flex items-center gap-3 p-3 rounded-lg border cursor-pointer transition-colors mt-1",
+                  confirm ? "border-rose-500 bg-rose-500/10" : "border-dashed border-border hover:bg-muted/30"
+                )}
+              >
+                <Checkbox checked={confirm} onCheckedChange={() => setConfirm(p => !p)} />
+                <p className="text-sm font-medium">أفهم أن هذا الإجراء لا يمكن التراجع عنه</p>
+              </div>
+
+              {error && <p className="text-rose-500 text-sm text-center">{error}</p>}
+            </>
+          )}
+
+          <DialogFooter className="gap-2 flex-row-reverse sm:flex-row-reverse">
+            <Button variant="outline" onClick={handleClose} disabled={loading}>
+              {done ? "إغلاق" : "إلغاء"}
+            </Button>
+            {!done && (
+              <Button
+                variant="destructive"
+                onClick={handleReset}
+                disabled={loading || !confirm || noneSelected}
+              >
+                {loading ? "جار الحذف..." : "حذف نهائي"}
+              </Button>
+            )}
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </>
+  );
+}
+
 function SidebarContent({ currentLocation, onNavigate }: { currentLocation: string, onNavigate?: () => void }) {
   return (
     <div className="flex flex-col h-full bg-sidebar border-l border-sidebar-border text-sidebar-foreground">
@@ -107,6 +264,7 @@ function SidebarContent({ currentLocation, onNavigate }: { currentLocation: stri
       <div className="p-4 border-t border-sidebar-border space-y-3">
         <CurrencyToggle />
         <LogoutButton />
+        <ResetDataDialog />
         <div className="text-xs text-sidebar-foreground/50 text-center">
           الإصدار 1.0.0
         </div>

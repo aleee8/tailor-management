@@ -8,6 +8,7 @@ import paymentsRouter from "./payments";
 import dashboardRouter from "./dashboard";
 import reportsRouter from "./reports";
 import workerHoursRouter from "./worker_hours";
+import adminRouter from "./admin";
 
 const router: IRouter = Router();
 
@@ -20,5 +21,6 @@ router.use(paymentsRouter);
 router.use(dashboardRouter);
 router.use(reportsRouter);
 router.use(workerHoursRouter);
+router.use(adminRouter);
 
 export default router;
