@@ -11,7 +11,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { formatDateTime } from "@/lib/utils";
 import { useCurrency } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
-import { Package, Clock, CheckCircle2, CheckSquare, Coins, ArrowUpRight, ArrowDownRight, AlertTriangle, ChevronLeft } from "lucide-react";
+import { Package, Clock, CheckCircle2, CheckSquare, Coins, ArrowUpRight, ArrowDownRight, AlertTriangle, ChevronLeft, TrendingUp } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 
@@ -28,11 +28,16 @@ export default function Dashboard() {
     { title: "تم التسليم", value: summary?.totalDelivered ?? 0, icon: CheckCircle2, color: "text-slate-500", bg: "bg-slate-500/10" },
   ];
 
+  const profitToday = (summary as any)?.profitToday ?? 0;
+  const profitThisMonth = (summary as any)?.profitThisMonth ?? 0;
+
   const financialCards = [
     { title: "دخل اليوم", value: summary?.revenueToday ?? 0, isCurrency: true, icon: Coins, color: "text-primary", bg: "bg-primary/10" },
     { title: "دخل هذا الشهر", value: summary?.revenueThisMonth ?? 0, isCurrency: true, icon: ArrowUpRight, color: "text-emerald-500", bg: "bg-emerald-500/10" },
     { title: "الديون المتبقية", value: summary?.outstandingDebt ?? 0, isCurrency: true, icon: ArrowDownRight, color: "text-rose-500", bg: "bg-rose-500/10" },
     { title: "الطلبيات المتأخرة", value: summary?.overdueCount ?? 0, isCurrency: false, icon: AlertTriangle, color: "text-amber-500", bg: "bg-amber-500/10" },
+    { title: "ربح اليوم", value: profitToday, isCurrency: true, icon: TrendingUp, color: profitToday >= 0 ? "text-emerald-600" : "text-rose-500", bg: profitToday >= 0 ? "bg-emerald-600/10" : "bg-rose-500/10" },
+    { title: "ربح هذا الشهر", value: profitThisMonth, isCurrency: true, icon: TrendingUp, color: profitThisMonth >= 0 ? "text-emerald-600" : "text-rose-500", bg: profitThisMonth >= 0 ? "bg-emerald-600/10" : "bg-rose-500/10" },
   ];
 
   return (

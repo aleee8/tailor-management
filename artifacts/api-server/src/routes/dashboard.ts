@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, ordersTable, customersTable, workersTable } from "@workspace/db";
+import { db, ordersTable, customersTable, workersTable, workerHoursTable } from "@workspace/db";
 import { eq, sql, desc, lt, and } from "drizzle-orm";
 import { GetRecentOrdersQueryParams } from "@workspace/api-zod";
 
@@ -29,6 +29,13 @@ router.get("/dashboard/summary", async (req, res) => {
       })
       .from(ordersTable);
 
+    const [wages] = await db
+      .select({
+        wagesToday: sql<number>`coalesce(sum(${workerHoursTable.amount}::numeric) filter (where date(${workerHoursTable.createdAt}) = ${todayStr}::date), 0)`,
+        wagesThisMonth: sql<number>`coalesce(sum(${workerHoursTable.amount}::numeric) filter (where ${workerHoursTable.createdAt} >= ${monthStart}::timestamp), 0)`,
+      })
+      .from(workerHoursTable);
+
     const [overdueCount] = await db
       .select({ overdueCount: sql<number>`count(*)::int` })
       .from(ordersTable)
@@ -49,6 +56,8 @@ router.get("/dashboard/summary", async (req, res) => {
       revenueThisMonth: Number(revenue?.revenueThisMonth ?? 0),
       outstandingDebt: Number(revenue?.outstandingDebt ?? 0),
       overdueCount: overdueCount?.overdueCount ?? 0,
+      profitToday: Number(revenue?.revenueToday ?? 0) - Number(wages?.wagesToday ?? 0),
+      profitThisMonth: Number(revenue?.revenueThisMonth ?? 0) - Number(wages?.wagesThisMonth ?? 0),
     });
   } catch (err) {
     req.log.error({ err }, "Error getting dashboard summary");
