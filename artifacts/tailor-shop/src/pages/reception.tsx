@@ -30,12 +30,26 @@ import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
-type AnyOrder = { id: number; customerName?: string | null; orderNumber?: string | null; piecesCount?: number; bagColor?: string | null; workerName?: string | null; deliveryDate?: string | null; deliveryTime?: string | null; price?: number | string; paidAmount?: number | string; status: OrderStatus; notes?: string | null };
+async function assignWorker(orderId: number, workerId: number | null) {
+  const token = getStoredToken();
+  const res = await fetch(`/api/orders/${orderId}/assign`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ workerId }),
+  });
+  if (!res.ok) throw new Error("failed");
+}
 
-function ScanOrderCard({ order, formatCurrency, isPending, onDeliver, onClose }: {
+type Worker = { id: number; name: string; active?: boolean };
+type AnyOrder = { id: number; workerId?: number | null; customerName?: string | null; orderNumber?: string | null; piecesCount?: number; bagColor?: string | null; workerName?: string | null; deliveryDate?: string | null; deliveryTime?: string | null; price?: number | string; paidAmount?: number | string; status: OrderStatus; notes?: string | null };
+
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onDeliver, onClose }: {
   order: AnyOrder;
+  workers: Worker[];
   formatCurrency: (n: number) => string;
   isPending: boolean;
+  assigning: number | null;
+  onAssign: (orderId: number, workerId: number | null) => void;
   onDeliver: () => void;
   onClose?: () => void;
 }) {
@@ -56,7 +70,6 @@ function ScanOrderCard({ order, formatCurrency, isPending, onDeliver, onClose }:
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span>{order.piecesCount} قطعة</span>
         {order.bagColor && <span>كيس {order.bagColor}</span>}
-        {order.workerName && <span>العامل: {order.workerName}</span>}
       </div>
       {(order.deliveryDate || order.deliveryTime) && (
         <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -70,6 +83,26 @@ function ScanOrderCard({ order, formatCurrency, isPending, onDeliver, onClose }:
         {Number(order.price) > Number(order.paidAmount) && (
           <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
         )}
+      </div>
+      {/* Worker assignment */}
+      <div className="flex items-center gap-2">
+        <HardHat className="w-4 h-4 text-muted-foreground shrink-0" />
+        <Select
+          value={order.workerId ? String(order.workerId) : "none"}
+          onValueChange={v => onAssign(order.id, v === "none" ? null : parseInt(v))}
+          disabled={assigning === order.id}
+        >
+          <SelectTrigger className="h-8 text-sm flex-1">
+            <SelectValue placeholder="غير محدد" />
+          </SelectTrigger>
+          <SelectContent>
+            <SelectItem value="none">— غير محدد —</SelectItem>
+            {workers.filter(w => w.active !== false).map(w => (
+              <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
+            ))}
+          </SelectContent>
+        </Select>
+        {assigning === order.id && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
       </div>
       <div className="flex gap-2 pt-1">
         {order.status !== OrderStatus.delivered ? (
@@ -132,6 +165,17 @@ export default function Reception() {
   });
 
   const updateStatus = useUpdateOrderStatus();
+  const [assigning, setAssigning] = useState<number | null>(null);
+
+  const handleAssign = async (orderId: number, workerId: number | null) => {
+    setAssigning(orderId);
+    try {
+      await assignWorker(orderId, workerId);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      toast.success("تم تغيير العامل ✓");
+    } catch { toast.error("حدث خطأ"); }
+    finally { setAssigning(null); }
+  };
 
   // Barcode scan state
   const [scanInput, setScanInput]     = useState("");
@@ -396,8 +440,11 @@ export default function Reception() {
           {!scanning && scannedOrder && (
             <ScanOrderCard
               order={scannedOrder}
+              workers={workers}
               formatCurrency={formatCurrency}
               isPending={updateStatus.isPending}
+              assigning={assigning}
+              onAssign={handleAssign}
               onDeliver={() => { markDelivered(scannedOrder.id); closeScanDialog(); }}
               onClose={closeScanDialog}
             />
@@ -411,8 +458,11 @@ export default function Reception() {
                 <ScanOrderCard
                   key={order.id}
                   order={order}
+                  workers={workers}
                   formatCurrency={formatCurrency}
                   isPending={updateStatus.isPending}
+                  assigning={assigning}
+                  onAssign={handleAssign}
                   onDeliver={() => markDelivered(order.id)}
                 />
               ))}
