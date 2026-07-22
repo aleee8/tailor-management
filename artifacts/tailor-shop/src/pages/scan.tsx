@@ -1,6 +1,6 @@
 import React, { useRef, useEffect } from "react";
 import { useLocation } from "wouter";
-import { useScanOrderBarcode, OrderStatus } from "@workspace/api-client-react";
+import { useScanOrderBarcode, OrderStatus, useCreatePayment } from "@workspace/api-client-react";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScanLine, Search, AlertCircle, Package, User, Clock, Scissors, Coins } from "lucide-react";
@@ -14,11 +14,14 @@ import { useQueryClient } from "@tanstack/react-query";
 import { useUpdateOrderStatus } from "@workspace/api-client-react";
 import { toast } from "sonner";
 import { getGetDashboardSummaryQueryKey, getListOrdersQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 export default function ScanBarcode() {
   const { formatCurrency } = useCurrency();
   const [barcode, setBarcode] = React.useState("");
   const [scanQuery, setScanQuery] = React.useState("");
+  const [paymentDialog, setPaymentDialog] = React.useState<{ open: boolean; orderId: number; maxAmount: number; customerName: string }>({ open: false, orderId: 0, maxAmount: 0, customerName: "" });
+  const [paymentAmount, setPaymentAmount] = React.useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
@@ -31,6 +34,7 @@ export default function ScanBarcode() {
   });
 
   const updateStatus = useUpdateOrderStatus();
+  const createPayment = useCreatePayment();
 
   // Focus input on mount and on any click outside
   useEffect(() => {
@@ -56,6 +60,36 @@ export default function ScanBarcode() {
     }
     setScanQuery(code);
     setBarcode("");
+  };
+
+  const handleOpenPayment = (order: NonNullable<typeof order>) => {
+    const remaining = Number(order.price) - Number(order.paidAmount);
+    if (remaining <= 0) {
+      toast.info("الطلبية مدفوعة بالكامل");
+      return;
+    }
+    setPaymentDialog({ open: true, orderId: order.id, maxAmount: remaining, customerName: order.customerName || "زبون" });
+    setPaymentAmount(remaining.toString());
+  };
+
+  const handlePaymentSubmit = () => {
+    const amount = parseFloat(paymentAmount);
+    if (isNaN(amount) || amount <= 0) { toast.error("الرجاء إدخال مبلغ صحيح"); return; }
+    if (amount > paymentDialog.maxAmount) { toast.error("المبلغ أكبر من المتبقي"); return; }
+    createPayment.mutate(
+      { data: { orderId: paymentDialog.orderId, amount } },
+      {
+        onSuccess: () => {
+          toast.success("تم تسجيل الدفعة بنجاح");
+          setPaymentDialog(prev => ({ ...prev, open: false }));
+          setPaymentAmount("");
+          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ أثناء تسجيل الدفعة"),
+      }
+    );
   };
 
   const handleStatusChange = (orderId: number, newStatus: OrderStatus) => {
@@ -236,7 +270,12 @@ export default function ScanBarcode() {
                       تأكيد التسليم للزبون
                     </Button>
                   )}
-                  <Button variant="outline" className="flex-1">
+                  <Button
+                    variant="outline"
+                    className="flex-1"
+                    onClick={() => order && handleOpenPayment(order)}
+                    disabled={Number(order.price) <= Number(order.paidAmount)}
+                  >
                     تسجيل دفعة
                   </Button>
                 </div>
@@ -245,6 +284,43 @@ export default function ScanBarcode() {
           </motion.div>
         )}
       </AnimatePresence>
+
+      <Dialog open={paymentDialog.open} onOpenChange={(open) => setPaymentDialog(prev => ({ ...prev, open }))}>
+        <DialogContent dir="rtl" className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>تسجيل دفعة</DialogTitle>
+            <DialogDescription>تسجيل دفعة للزبون {paymentDialog.customerName}</DialogDescription>
+          </DialogHeader>
+          <div className="space-y-4 py-2">
+            <div className="flex justify-between items-center">
+              <span className="text-muted-foreground">المتبقي:</span>
+              <span className="font-bold text-rose-500 text-lg">{formatCurrency(paymentDialog.maxAmount)}</span>
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">المبلغ</label>
+              <Input
+                type="number"
+                min="0"
+                max={paymentDialog.maxAmount}
+                step="100"
+                value={paymentAmount}
+                onChange={e => setPaymentAmount(e.target.value)}
+                placeholder="أدخل المبلغ..."
+              />
+            </div>
+            <div className="flex gap-2">
+              <Button variant="outline" className="flex-1" onClick={() => setPaymentAmount(paymentDialog.maxAmount.toString())}>كامل</Button>
+              <Button variant="outline" className="flex-1" onClick={() => setPaymentAmount((paymentDialog.maxAmount / 2).toString())}>نصف</Button>
+            </div>
+          </div>
+          <DialogFooter className="gap-2">
+            <Button variant="outline" onClick={() => setPaymentDialog(prev => ({ ...prev, open: false }))}>إلغاء</Button>
+            <Button onClick={handlePaymentSubmit} disabled={createPayment.isPending}>
+              {createPayment.isPending ? "جاري التسجيل..." : "تأكيد الدفع"}
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }
