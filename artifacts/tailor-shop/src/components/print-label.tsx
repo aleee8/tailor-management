@@ -1,5 +1,6 @@
 import { Order } from "@workspace/api-client-react";
 import { formatDate } from "@/lib/utils";
+import { formatCurrencyWith } from "@/lib/currency";
 
 /**
  * Inject HTML into the current document, call window.print(), then clean up.
@@ -84,6 +85,56 @@ const CSS = `
     letter-spacing: 2px; font-family: monospace; text-align: center; margin-top: 1mm;
   }
 `;
+
+// ── Compact bag label (auto-print on new order) ──────────────────────────────
+export function printBagLabel(order: Order) {
+  const price     = Number(order.price);
+  const paid      = Number(order.paidAmount);
+  const remaining = price - paid;
+
+  const priceDisplay = formatCurrencyWith(price, "LBP");
+  const remainDisplay = remaining > 0
+    ? `<div class="remaining">متبقي: ${formatCurrencyWith(remaining, "LBP")}</div>`
+    : `<div class="paid">✓ مدفوع بالكامل</div>`;
+
+  const createdStr = order.createdAt
+    ? new Intl.DateTimeFormat("ar-LB", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(order.createdAt))
+    : "---";
+
+  const deliveryStr = order.deliveryDate
+    ? formatDate(order.deliveryDate)
+    : "---";
+
+  printInPage(
+    `<style>
+      * { box-sizing:border-box; margin:0; padding:0; }
+      body { direction:rtl; }
+      .name { font-size:16pt; font-weight:bold; text-align:center; border:2px solid #000; padding:1.5mm 2mm; margin-bottom:2mm; }
+      table { width:100%; border-collapse:collapse; font-size:9.5pt; }
+      td { padding:1mm 1.5mm; }
+      td.lbl { font-weight:bold; white-space:nowrap; width:38%; border-left:1px solid #ccc; }
+      tr { border-bottom:1px dotted #aaa; }
+      .price-row td { font-size:10.5pt; font-weight:bold; }
+      .remaining { color:#000; font-size:8.5pt; }
+      .paid { font-size:8.5pt; }
+      .barcode-wrap { text-align:center; margin-top:2mm; }
+      .barcode { font-family:'Libre Barcode 39 Text',monospace; font-size:28pt; line-height:1; display:block; letter-spacing:0; }
+      .order-num { font-size:8pt; font-family:monospace; text-align:center; letter-spacing:1px; }
+    </style>
+    <div class="name">${order.customerName || "غير محدد"}</div>
+    <table>
+      <tr><td class="lbl">عدد القطع</td><td>${order.piecesCount} قطع</td></tr>
+      <tr><td class="lbl">الاستلام</td><td>${createdStr}</td></tr>
+      <tr><td class="lbl">التسليم</td><td>${deliveryStr}</td></tr>
+      <tr class="price-row"><td class="lbl">السعر</td><td>${priceDisplay}<br>${remainDisplay}</td></tr>
+    </table>
+    <div class="barcode-wrap">
+      <span class="barcode">*${order.orderNumber}*</span>
+      <div class="order-num">${order.orderNumber}</div>
+    </div>`,
+    "font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;background:#fff;width:72mm;padding:2mm 3mm;",
+  );
+}
 
 // ── Order label ──────────────────────────────────────────────────────────────
 export function printOrderLabel(order: Order) {

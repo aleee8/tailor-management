@@ -27,6 +27,7 @@ import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
+import { printBagLabel } from "@/components/print-label";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
@@ -291,7 +292,7 @@ export default function Reception() {
         customerId = newC.id;
       }
 
-      await createOrder.mutateAsync({
+      const newOrder = await createOrder.mutateAsync({
         data: {
           customerId,
           workerId: form.workerId ? parseInt(form.workerId) : undefined,
@@ -309,6 +310,8 @@ export default function Reception() {
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", currency: form.currency, deliveryDate: "", deliveryTime: "", notes: "" });
       setOpen(false);
+      // Auto-print bag label
+      printBagLabel(newOrder);
     } catch {
       toast.error("حدث خطأ");
     }
