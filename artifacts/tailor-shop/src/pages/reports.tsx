@@ -1,108 +1,257 @@
-import React from "react";
-import { 
-  useGetDailyReport, 
-  useGetStatusBreakdown, 
-  useGetTopCustomers 
-} from "@workspace/api-client-react";
+import React, { useState, useMemo } from "react";
+import { useQuery } from "@tanstack/react-query";
+import { useGetDailyReport, useGetStatusBreakdown, useGetTopCustomers } from "@workspace/api-client-react";
+import {
+  BarChart, Bar, LineChart, Line, XAxis, YAxis, CartesianGrid, Tooltip,
+  ResponsiveContainer, PieChart, Pie, Cell, Legend,
+} from "recharts";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
-import { BarChart, Bar, XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer, PieChart, Pie, Cell } from "recharts";
-import { useCurrency } from "@/lib/currency";
+import { Button } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
-import { motion } from "framer-motion";
+import { useCurrency } from "@/lib/currency";
+import { getStoredToken } from "@/lib/auth";
+import { formatDate } from "@/lib/utils";
+import {
+  TrendingUp, TrendingDown, DollarSign, Wallet, AlertCircle,
+  HardHat, Users, Package, CheckCircle2, BarChart2, Clock,
+} from "lucide-react";
 
-const COLORS = ['#eab308', '#3b82f6', '#10b981', '#64748b'];
-const STATUS_NAMES = ['معلقة', 'قيد التنفيذ', 'جاهزة', 'تم التسليم'];
+// ─── helpers ──────────────────────────────────────────────────────────────────
+
+function isoToday() {
+  return new Date().toISOString().split("T")[0];
+}
+function isoOffset(days: number) {
+  const d = new Date();
+  d.setDate(d.getDate() + days);
+  return d.toISOString().split("T")[0];
+}
+function weekStart() {
+  const d = new Date();
+  d.setDate(d.getDate() - d.getDay());
+  return d.toISOString().split("T")[0];
+}
+function monthStart() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-01`;
+}
+function yearStart() {
+  return `${new Date().getFullYear()}-01-01`;
+}
+
+async function apiFetch(path: string) {
+  const token = getStoredToken();
+  const res = await fetch(path, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  });
+  if (!res.ok) throw new Error("fetch failed");
+  return res.json();
+}
+
+function useReportQuery(key: string, path: string, from: string, to: string) {
+  return useQuery({
+    queryKey: [key, from, to],
+    queryFn: () => apiFetch(`/api/${path}?from=${from}&to=${to}`),
+  });
+}
+
+// ─── sub-components ───────────────────────────────────────────────────────────
+
+const PIE_COLORS = ["#f59e0b", "#3b82f6", "#10b981", "#64748b"];
+const STATUS_NAMES = ["معلقة", "قيد التنفيذ", "جاهزة", "تم التسليم"];
+
+function KpiCard({
+  title, value, icon: Icon, color, bg, sub,
+}: {
+  title: string; value: string; icon: React.ElementType;
+  color: string; bg: string; sub?: string;
+}) {
+  return (
+    <Card>
+      <CardContent className="p-5 flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs text-muted-foreground mb-1">{title}</p>
+          <p className={`text-xl font-bold leading-tight ${color}`}>{value}</p>
+          {sub && <p className="text-xs text-muted-foreground mt-0.5">{sub}</p>}
+        </div>
+        <div className={`shrink-0 p-2.5 rounded-lg ${bg}`}>
+          <Icon className={`w-5 h-5 ${color}`} />
+        </div>
+      </CardContent>
+    </Card>
+  );
+}
+
+function ChartTooltip({ active, payload, label, formatCurrency }: any) {
+  if (!active || !payload?.length) return null;
+  return (
+    <div className="bg-card border shadow-lg p-3 rounded-lg text-sm" dir="rtl">
+      <p className="font-bold border-b pb-1 mb-2 text-xs text-muted-foreground">{label}</p>
+      {payload.map((e: any, i: number) => (
+        <p key={i} className="flex justify-between gap-4 py-0.5" style={{ color: e.color }}>
+          <span>{e.name}:</span>
+          <span className="font-bold">
+            {typeof e.value === "number" && e.name?.includes("طلب") === false && e.name !== "طلبيات جديدة" && e.name !== "تم التسليم"
+              ? formatCurrency(e.value)
+              : e.value}
+          </span>
+        </p>
+      ))}
+    </div>
+  );
+}
+
+// ─── main page ────────────────────────────────────────────────────────────────
+
+type Preset = "today" | "week" | "month" | "year" | "custom";
 
 export default function Reports() {
   const { formatCurrency } = useCurrency();
-  const { data: dailyReport, isLoading: isDailyLoading } = useGetDailyReport({ days: 14 });
-  const { data: statusBreakdown, isLoading: isStatusLoading } = useGetStatusBreakdown();
-  const { data: topCustomers, isLoading: isCustomersLoading } = useGetTopCustomers({ limit: 5 });
 
-  const pieData = React.useMemo(() => {
-    if (!statusBreakdown) return [];
-    return [
-      { name: STATUS_NAMES[0], value: statusBreakdown.pending },
-      { name: STATUS_NAMES[1], value: statusBreakdown.inProgress },
-      { name: STATUS_NAMES[2], value: statusBreakdown.ready },
-      { name: STATUS_NAMES[3], value: statusBreakdown.delivered },
-    ].filter(item => item.value > 0);
-  }, [statusBreakdown]);
+  // ── date range state ──
+  const [preset, setPreset] = useState<Preset>("month");
+  const [customFrom, setCustomFrom] = useState(isoOffset(-30));
+  const [customTo,   setCustomTo]   = useState(isoToday());
 
-  const CustomTooltip = ({ active, payload, label }: any) => {
-    if (active && payload && payload.length) {
-      return (
-        <div className="bg-card border shadow-lg p-3 rounded-lg" dir="rtl">
-          <p className="font-bold border-b pb-1 mb-2">{label}</p>
-          {payload.map((entry: any, index: number) => (
-            <p key={`item-${index}`} className="text-sm flex justify-between gap-4 py-1" style={{ color: entry.color }}>
-              <span>{entry.name}:</span>
-              <span className="font-bold">
-                {entry.dataKey === 'revenue' ? formatCurrency(entry.value) : entry.value}
-              </span>
-            </p>
-          ))}
-        </div>
-      );
+  const { from, to } = useMemo(() => {
+    switch (preset) {
+      case "today":  return { from: isoToday(),    to: isoToday() };
+      case "week":   return { from: weekStart(),   to: isoToday() };
+      case "month":  return { from: monthStart(),  to: isoToday() };
+      case "year":   return { from: yearStart(),   to: isoToday() };
+      case "custom": return { from: customFrom,    to: customTo   };
     }
-    return null;
-  };
+  }, [preset, customFrom, customTo]);
+
+  // ── queries ──
+  const { data: financial, isLoading: finLoading }   = useReportQuery("financial",         "reports/financial",         from, to);
+  const { data: trend,     isLoading: trendLoading } = useReportQuery("orders-trend",      "reports/orders-trend",      from, to);
+  const { data: workers,   isLoading: wrkLoading }   = useReportQuery("worker-perf",       "reports/worker-performance", from, to);
+  const { data: breakdown, isLoading: bdLoading }    = useReportQuery("status-breakdown",  "reports/status-breakdown",  from, to);
+  const { data: topCust,   isLoading: custLoading }  = useReportQuery("top-customers",     "reports/top-customers?limit=10&", from, to);
+
+  // ── derived ──
+  const pieData = useMemo(() => {
+    if (!breakdown) return [];
+    return [
+      { name: STATUS_NAMES[0], value: breakdown.pending },
+      { name: STATUS_NAMES[1], value: breakdown.inProgress },
+      { name: STATUS_NAMES[2], value: breakdown.ready },
+      { name: STATUS_NAMES[3], value: breakdown.delivered },
+    ].filter(d => d.value > 0);
+  }, [breakdown]);
+
+  const trendData = useMemo(() =>
+    (trend ?? []).map((r: any) => ({
+      ...r,
+      date: formatDate(r.date),
+    }))
+  , [trend]);
+
+  const PRESETS: { key: Preset; label: string }[] = [
+    { key: "today", label: "اليوم" },
+    { key: "week",  label: "هذا الأسبوع" },
+    { key: "month", label: "هذا الشهر" },
+    { key: "year",  label: "هذه السنة" },
+    { key: "custom",label: "مخصص" },
+  ];
+
+  // ── KPI cards data ──
+  const fin = financial ?? {};
+  const profit      = fin.netProfit ?? 0;
+  const profitColor = profit >= 0 ? "text-emerald-600" : "text-rose-500";
+  const profitBg    = profit >= 0 ? "bg-emerald-600/10" : "bg-rose-500/10";
+  const ProfitIcon  = profit >= 0 ? TrendingUp : TrendingDown;
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-6 pb-10">
+      {/* Header */}
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">التقارير والإحصائيات</h1>
       </div>
 
-      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>الدخل والطلبيات (آخر 14 يوم)</CardTitle>
-            <CardDescription>نظرة عامة على الأداء المالي وعدد الطلبيات اليومية</CardDescription>
+      {/* ── Date filter bar ── */}
+      <Card>
+        <CardContent className="p-4">
+          <div className="flex flex-wrap items-center gap-2">
+            {PRESETS.map(p => (
+              <Button
+                key={p.key}
+                size="sm"
+                variant={preset === p.key ? "default" : "outline"}
+                onClick={() => setPreset(p.key)}
+              >
+                {p.label}
+              </Button>
+            ))}
+            {preset === "custom" && (
+              <div className="flex items-center gap-2 mr-2">
+                <Input
+                  type="date" value={customFrom}
+                  onChange={e => setCustomFrom(e.target.value)}
+                  className="h-8 w-36 text-sm"
+                />
+                <span className="text-muted-foreground text-sm">←</span>
+                <Input
+                  type="date" value={customTo}
+                  onChange={e => setCustomTo(e.target.value)}
+                  className="h-8 w-36 text-sm"
+                />
+              </div>
+            )}
+            <span className="text-xs text-muted-foreground mr-auto">
+              {formatDate(from)} — {formatDate(to)}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      {/* ── Financial KPIs ── */}
+      {finLoading ? (
+        <div className="grid grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3">
+          {Array.from({ length: 6 }).map((_, i) => <Skeleton key={i} className="h-24" />)}
+        </div>
+      ) : (
+        <div className="grid grid-cols-2 md:grid-cols-3 xl:grid-cols-6 gap-3">
+          <KpiCard title="إجمالي الطلبيات"  value={String(fin.totalOrders ?? 0)}       icon={Package}     color="text-blue-500"    bg="bg-blue-500/10"    />
+          <KpiCard title="تم التسليم"        value={String(fin.deliveredCount ?? 0)}     icon={CheckCircle2} color="text-slate-500"   bg="bg-slate-500/10"   />
+          <KpiCard title="إجمالي الإيراد"   value={formatCurrency(fin.totalRevenue ?? 0)} icon={DollarSign}  color="text-primary"      bg="bg-primary/10"     />
+          <KpiCard title="المبلغ المحصّل"    value={formatCurrency(fin.totalCollected ?? 0)} icon={Wallet}   color="text-emerald-500" bg="bg-emerald-500/10" />
+          <KpiCard title="الديون المتبقية"  value={formatCurrency(fin.outstandingDebt ?? 0)} icon={AlertCircle} color="text-rose-500" bg="bg-rose-500/10"  sub={`رواتب: ${formatCurrency(fin.totalWages ?? 0)}`} />
+          <KpiCard title="صافي الربح"       value={formatCurrency(profit)}              icon={ProfitIcon}  color={profitColor}      bg={profitBg}          />
+        </div>
+      )}
+
+      {/* ── Charts row ── */}
+      <div className="grid grid-cols-1 lg:grid-cols-5 gap-6">
+        {/* Orders trend */}
+        <Card className="lg:col-span-3">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <BarChart2 className="w-4 h-4 text-primary" />
+              حركة الطلبيات والمبالغ
+            </CardTitle>
+            <CardDescription>الطلبيات الجديدة، المُسلَّمة والمبالغ المحصّلة يومياً</CardDescription>
           </CardHeader>
           <CardContent>
-            {isDailyLoading ? (
-              <Skeleton className="w-full h-[300px]" />
-            ) : dailyReport?.length === 0 ? (
-              <div className="flex items-center justify-center h-[300px] text-muted-foreground border-2 border-dashed rounded-lg">
-                لا توجد بيانات كافية لعرض الرسم البياني
+            {trendLoading ? <Skeleton className="h-64 w-full" /> : trendData.length === 0 ? (
+              <div className="flex items-center justify-center h-64 text-muted-foreground border-2 border-dashed rounded-lg text-sm">
+                لا توجد بيانات في هذه الفترة
               </div>
             ) : (
-              <div className="h-[300px] w-full" dir="ltr">
+              <div className="h-64" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
-                  <BarChart
-                    data={dailyReport}
-                    margin={{ top: 20, right: 30, left: 20, bottom: 5 }}
-                  >
+                  <BarChart data={trendData} margin={{ top: 5, right: 5, left: 5, bottom: 5 }}>
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
-                    <XAxis 
-                      dataKey="date" 
-                      tickFormatter={(value) => {
-                        const date = new Date(value);
-                        return `${date.getDate()}/${date.getMonth() + 1}`;
-                      }}
-                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <YAxis 
-                      yAxisId="left" 
-                      orientation="left" 
-                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                      axisLine={false}
-                      tickLine={false}
-                      tickFormatter={(value) => `${value >= 1000 ? (value/1000).toFixed(1) + 'k' : value}`}
-                    />
-                    <YAxis 
-                      yAxisId="right" 
-                      orientation="right" 
-                      tick={{ fill: 'hsl(var(--muted-foreground))' }}
-                      axisLine={false}
-                      tickLine={false}
-                    />
-                    <Tooltip content={<CustomTooltip />} />
-                    <Bar yAxisId="left" dataKey="revenue" name="الدخل" fill="hsl(var(--primary))" radius={[4, 4, 0, 0]} />
-                    <Bar yAxisId="right" dataKey="newOrders" name="الطلبيات الجديدة" fill="hsl(var(--secondary))" radius={[4, 4, 0, 0]} />
+                    <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                    <YAxis yAxisId="orders" orientation="right" tick={{ fontSize: 10 }} width={28} />
+                    <YAxis yAxisId="money" orientation="left" tick={{ fontSize: 10 }} width={28} hide />
+                    <Tooltip content={<ChartTooltip formatCurrency={formatCurrency} />} />
+                    <Legend formatter={v => <span style={{ fontSize: 11 }}>{v}</span>} />
+                    <Bar yAxisId="orders" dataKey="newOrders"       name="طلبيات جديدة" fill="#3b82f6" radius={[3,3,0,0]} />
+                    <Bar yAxisId="orders" dataKey="deliveredOrders" name="تم التسليم"    fill="#10b981" radius={[3,3,0,0]} />
                   </BarChart>
                 </ResponsiveContainer>
               </div>
@@ -110,118 +259,186 @@ export default function Reports() {
           </CardContent>
         </Card>
 
-        <Card>
-          <CardHeader>
-            <CardTitle>توزيع حالات الطلبيات</CardTitle>
-            <CardDescription>الطلبيات الحالية في النظام</CardDescription>
+        {/* Status pie */}
+        <Card className="lg:col-span-2">
+          <CardHeader className="pb-2">
+            <CardTitle className="text-base flex items-center gap-2">
+              <Clock className="w-4 h-4 text-amber-500" />
+              توزيع الحالات
+            </CardTitle>
+            <CardDescription>حالة الطلبيات في الفترة المختارة</CardDescription>
           </CardHeader>
           <CardContent>
-            {isStatusLoading ? (
-              <Skeleton className="w-full h-[300px] rounded-full" />
-            ) : pieData.length === 0 ? (
-              <div className="flex items-center justify-center h-[300px] text-muted-foreground border-2 border-dashed rounded-lg">
-                لا توجد طلبيات
+            {bdLoading ? <Skeleton className="h-64 w-full" /> : pieData.length === 0 ? (
+              <div className="flex items-center justify-center h-64 text-muted-foreground border-2 border-dashed rounded-lg text-sm">
+                لا توجد بيانات
               </div>
             ) : (
-              <div className="h-[250px] w-full relative" dir="ltr">
+              <div className="h-64" dir="ltr">
                 <ResponsiveContainer width="100%" height="100%">
                   <PieChart>
-                    <Pie
-                      data={pieData}
-                      cx="50%"
-                      cy="50%"
-                      innerRadius={60}
-                      outerRadius={90}
-                      paddingAngle={5}
-                      dataKey="value"
-                    >
-                      {pieData.map((entry, index) => (
-                        <Cell key={`cell-${index}`} fill={COLORS[index % COLORS.length]} />
-                      ))}
+                    <Pie data={pieData} dataKey="value" nameKey="name" cx="50%" cy="50%" outerRadius={80} label={({ name, percent }) => `${name} ${(percent * 100).toFixed(0)}%`} labelLine={false}>
+                      {pieData.map((_: any, i: number) => <Cell key={i} fill={PIE_COLORS[i % PIE_COLORS.length]} />)}
                     </Pie>
-                    <Tooltip 
-                      formatter={(value, name) => [value, name]}
-                      contentStyle={{ borderRadius: '8px', border: 'none', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                    />
+                    <Tooltip />
+                    <Legend formatter={v => <span style={{ fontSize: 11 }}>{v}</span>} />
                   </PieChart>
                 </ResponsiveContainer>
-                
-                {/* Custom Legend */}
-                <div className="grid grid-cols-2 gap-2 mt-4" dir="rtl">
-                  {pieData.map((entry, index) => (
-                    <div key={`legend-${index}`} className="flex items-center gap-2 text-sm">
-                      <div className="w-3 h-3 rounded-full" style={{ backgroundColor: COLORS[index % COLORS.length] }} />
-                      <span className="text-muted-foreground">{entry.name}:</span>
-                      <span className="font-bold">{entry.value}</span>
-                    </div>
-                  ))}
-                </div>
               </div>
             )}
           </CardContent>
         </Card>
       </div>
 
+      {/* ── Revenue vs Wages line chart ── */}
       <Card>
-        <CardHeader>
-          <CardTitle>أفضل الزبائن</CardTitle>
-          <CardDescription>الزبائن الأكثر تعاملاً ودفعاً</CardDescription>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <TrendingUp className="w-4 h-4 text-emerald-600" />
+            الإيراد المحصّل يومياً
+          </CardTitle>
+          <CardDescription>المبلغ المحصّل مقابل إجمالي سعر الطلبيات يومياً</CardDescription>
         </CardHeader>
         <CardContent>
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm text-right">
-              <thead className="bg-muted/50">
-                <tr>
-                  <th className="p-4 font-medium text-muted-foreground">ترتيب</th>
-                  <th className="p-4 font-medium text-muted-foreground">اسم الزبون</th>
-                  <th className="p-4 font-medium text-muted-foreground">عدد الطلبيات</th>
-                  <th className="p-4 font-medium text-muted-foreground">إجمالي المدفوعات</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y">
-                {isCustomersLoading ? (
-                  Array.from({ length: 5 }).map((_, i) => (
-                    <tr key={i}>
-                      <td className="p-4"><Skeleton className="h-5 w-8" /></td>
-                      <td className="p-4"><Skeleton className="h-5 w-32" /></td>
-                      <td className="p-4"><Skeleton className="h-5 w-16" /></td>
-                      <td className="p-4"><Skeleton className="h-5 w-24" /></td>
-                    </tr>
-                  ))
-                ) : topCustomers?.length === 0 ? (
-                  <tr>
-                    <td colSpan={4} className="p-8 text-center text-muted-foreground">
-                      لا توجد بيانات للزبائن
-                    </td>
+          {trendLoading ? <Skeleton className="h-56 w-full" /> : trendData.length === 0 ? (
+            <div className="flex items-center justify-center h-56 text-muted-foreground border-2 border-dashed rounded-lg text-sm">
+              لا توجد بيانات في هذه الفترة
+            </div>
+          ) : (
+            <div className="h-56" dir="ltr">
+              <ResponsiveContainer width="100%" height="100%">
+                <LineChart data={trendData} margin={{ top: 5, right: 10, left: 10, bottom: 5 }}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="hsl(var(--border))" />
+                  <XAxis dataKey="date" tick={{ fontSize: 10 }} />
+                  <YAxis tick={{ fontSize: 10 }} width={32} />
+                  <Tooltip content={<ChartTooltip formatCurrency={formatCurrency} />} />
+                  <Legend formatter={v => <span style={{ fontSize: 11 }}>{v}</span>} />
+                  <Line type="monotone" dataKey="revenue"   name="إجمالي الإيراد"  stroke="#3b82f6" strokeWidth={2} dot={false} />
+                  <Line type="monotone" dataKey="collected" name="المحصّل فعلياً"   stroke="#10b981" strokeWidth={2} dot={false} />
+                </LineChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── Worker performance ── */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <HardHat className="w-4 h-4 text-blue-500" />
+            أداء العمال
+          </CardTitle>
+          <CardDescription>إحصائيات كل عامل في الفترة المختارة</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {wrkLoading ? <Skeleton className="h-40 w-full" /> : !workers?.length ? (
+            <p className="text-center text-muted-foreground py-8 text-sm">لا توجد بيانات</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-right">
+                <thead>
+                  <tr className="border-b text-xs text-muted-foreground">
+                    <th className="py-2 px-3 font-medium">العامل</th>
+                    <th className="py-2 px-3 font-medium text-center">الطلبيات</th>
+                    <th className="py-2 px-3 font-medium text-center">القطع</th>
+                    <th className="py-2 px-3 font-medium">الإيراد</th>
+                    <th className="py-2 px-3 font-medium">المحصّل</th>
+                    <th className="py-2 px-3 font-medium">الراتب</th>
+                    <th className="py-2 px-3 font-medium">الساعات</th>
+                    <th className="py-2 px-3 font-medium">الربح</th>
                   </tr>
-                ) : (
-                  topCustomers?.map((customer, i) => (
-                    <motion.tr 
-                      key={customer.customerId}
-                      initial={{ opacity: 0, y: 10 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      transition={{ delay: i * 0.1 }}
-                      className="hover:bg-muted/30 transition-colors"
-                    >
-                      <td className="p-4">
-                        <div className={`w-8 h-8 rounded-full flex items-center justify-center font-bold
-                          ${i === 0 ? 'bg-amber-100 text-amber-700' : 
-                            i === 1 ? 'bg-slate-200 text-slate-700' : 
-                            i === 2 ? 'bg-amber-700/20 text-amber-900' : 
-                            'bg-muted text-muted-foreground'}`}
-                        >
-                          {i + 1}
-                        </div>
+                </thead>
+                <tbody>
+                  {workers.map((w: any) => {
+                    const profitPos = w.profit >= 0;
+                    return (
+                      <tr key={w.workerId} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 px-3 font-semibold">{w.workerName}</td>
+                        <td className="py-2.5 px-3 text-center">
+                          <Badge variant="outline" className="text-xs">{w.ordersCount}</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-center text-muted-foreground">{w.pieces}</td>
+                        <td className="py-2.5 px-3 text-blue-600">{formatCurrency(w.revenue)}</td>
+                        <td className="py-2.5 px-3 text-emerald-600">{formatCurrency(w.collected)}</td>
+                        <td className="py-2.5 px-3 text-rose-500">{formatCurrency(w.wages)}</td>
+                        <td className="py-2.5 px-3 text-muted-foreground">{Number(w.hours).toFixed(1)}h</td>
+                        <td className={`py-2.5 px-3 font-bold ${profitPos ? "text-emerald-600" : "text-rose-500"}`}>
+                          {profitPos ? "+" : ""}{formatCurrency(w.profit)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+                {workers.length > 1 && (
+                  <tfoot>
+                    <tr className="border-t-2 bg-muted/20 text-xs font-bold">
+                      <td className="py-2 px-3">الإجمالي</td>
+                      <td className="py-2 px-3 text-center">{workers.reduce((s: number, w: any) => s + w.ordersCount, 0)}</td>
+                      <td className="py-2 px-3 text-center">{workers.reduce((s: number, w: any) => s + w.pieces, 0)}</td>
+                      <td className="py-2 px-3 text-blue-600">{formatCurrency(workers.reduce((s: number, w: any) => s + w.revenue, 0))}</td>
+                      <td className="py-2 px-3 text-emerald-600">{formatCurrency(workers.reduce((s: number, w: any) => s + w.collected, 0))}</td>
+                      <td className="py-2 px-3 text-rose-500">{formatCurrency(workers.reduce((s: number, w: any) => s + w.wages, 0))}</td>
+                      <td className="py-2 px-3 text-muted-foreground">{workers.reduce((s: number, w: any) => s + Number(w.hours), 0).toFixed(1)}h</td>
+                      <td className={`py-2 px-3 ${workers.reduce((s: number, w: any) => s + w.profit, 0) >= 0 ? "text-emerald-600" : "text-rose-500"}`}>
+                        {formatCurrency(workers.reduce((s: number, w: any) => s + w.profit, 0))}
                       </td>
-                      <td className="p-4 font-bold">{customer.customerName}</td>
-                      <td className="p-4">{customer.totalOrders} طلبيات</td>
-                      <td className="p-4 font-medium text-emerald-600">{formatCurrency(customer.totalSpent)}</td>
-                    </motion.tr>
-                  ))
+                    </tr>
+                  </tfoot>
                 )}
-              </tbody>
-            </table>
-          </div>
+              </table>
+            </div>
+          )}
+        </CardContent>
+      </Card>
+
+      {/* ── Top customers ── */}
+      <Card>
+        <CardHeader className="pb-2">
+          <CardTitle className="text-base flex items-center gap-2">
+            <Users className="w-4 h-4 text-violet-500" />
+            أفضل الزبائن
+          </CardTitle>
+          <CardDescription>الزبائن الأكثر طلبياً في الفترة المختارة</CardDescription>
+        </CardHeader>
+        <CardContent>
+          {custLoading ? <Skeleton className="h-40 w-full" /> : !topCust?.filter((c: any) => c.totalOrders > 0).length ? (
+            <p className="text-center text-muted-foreground py-8 text-sm">لا توجد بيانات</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table className="w-full text-sm text-right">
+                <thead>
+                  <tr className="border-b text-xs text-muted-foreground">
+                    <th className="py-2 px-3 font-medium">#</th>
+                    <th className="py-2 px-3 font-medium">الزبون</th>
+                    <th className="py-2 px-3 font-medium text-center">الطلبيات</th>
+                    <th className="py-2 px-3 font-medium">إجمالي الفاتورة</th>
+                    <th className="py-2 px-3 font-medium">المدفوع</th>
+                    <th className="py-2 px-3 font-medium">المتبقي</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {topCust.filter((c: any) => c.totalOrders > 0).map((c: any, i: number) => {
+                    const remaining = c.totalSpent - c.totalPaid;
+                    return (
+                      <tr key={c.customerId} className="border-b last:border-0 hover:bg-muted/30 transition-colors">
+                        <td className="py-2.5 px-3 text-muted-foreground font-mono text-xs">{i + 1}</td>
+                        <td className="py-2.5 px-3 font-semibold">{c.customerName}</td>
+                        <td className="py-2.5 px-3 text-center">
+                          <Badge variant="outline" className="text-xs">{c.totalOrders}</Badge>
+                        </td>
+                        <td className="py-2.5 px-3 text-blue-600">{formatCurrency(c.totalSpent)}</td>
+                        <td className="py-2.5 px-3 text-emerald-600">{formatCurrency(c.totalPaid)}</td>
+                        <td className={`py-2.5 px-3 font-medium ${remaining > 0 ? "text-rose-500" : "text-muted-foreground"}`}>
+                          {remaining > 0 ? formatCurrency(remaining) : "✓"}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          )}
         </CardContent>
       </Card>
     </div>
