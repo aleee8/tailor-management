@@ -14,9 +14,14 @@ import {
 import { getListCustomersQueryKey, useScanOrderBarcode, getScanOrderBarcodeQueryKey, useCreatePayment } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, USD_TO_LBP } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
+
+function toUsd(amount: number, currency: "USD" | "LBP"): number {
+  if (currency === "USD" || !amount) return amount;
+  return Math.round((amount / 90_000) * 100) / 100;
+}
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -62,6 +67,7 @@ type NewOrderForm = {
   bagColor: string;
   price: string;
   paidAmount: string;
+  currency: "USD" | "LBP";
   deliveryDate: string;
   deliveryTime: string;
   notes: string;
@@ -76,6 +82,7 @@ const emptyForm: NewOrderForm = {
   bagColor: "",
   price: "",
   paidAmount: "",
+  currency: "USD",
   deliveryDate: "",
   deliveryTime: "",
   notes: "",
@@ -216,7 +223,7 @@ export default function Orders() {
 
   const doCreateOrder = (customerId?: number) => {
     const piecesCount = parseInt(form.piecesCount);
-    const price = parseFloat(form.price);
+    const price = toUsd(parseFloat(form.price), form.currency);
     createOrder.mutate(
       {
         data: {
@@ -227,7 +234,7 @@ export default function Orders() {
           bagColor: form.bagColor || undefined,
           deliveryDate: form.deliveryDate || undefined,
           deliveryTime: form.deliveryTime || undefined,
-          paidAmount: form.paidAmount ? parseFloat(form.paidAmount) : undefined,
+          paidAmount: form.paidAmount ? toUsd(parseFloat(form.paidAmount), form.currency) : undefined,
           notes: form.notes || undefined,
         }
       },
@@ -791,15 +798,25 @@ export default function Orders() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1.5">
                 <Label>السعر الكلي <span className="text-destructive">*</span></Label>
-                <Input
-                  type="number"
-                  min="0"
-                  step="0.5"
-                  placeholder="150"
-                  value={form.price}
-                  onChange={e => setForm(f => ({ ...f, price: e.target.value }))}
-                  required
-                />
+                <div className="flex gap-1">
+                  <Input
+                    type="number"
+                    min="0"
+                    step="0.5"
+                    placeholder="150"
+                    value={form.price}
+                    onChange={e => setForm(f => ({ ...f, price: e.target.value }))}
+                    required
+                    className="flex-1"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setForm(f => ({ ...f, currency: f.currency === "USD" ? "LBP" : "USD" }))}
+                    className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80"
+                  >
+                    {form.currency === "USD" ? "$" : "ل.ل"}
+                  </button>
+                </div>
               </div>
               <div className="space-y-1.5">
                 <Label>المبلغ المدفوع</Label>

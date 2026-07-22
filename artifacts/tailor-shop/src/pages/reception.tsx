@@ -22,13 +22,18 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, USD_TO_LBP } from "@/lib/currency";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
+
+function toUsd(amount: number, currency: "USD" | "LBP"): number {
+  if (currency === "USD" || !amount) return amount;
+  return Math.round((amount / USD_TO_LBP) * 100) / 100;
+}
 
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
@@ -141,7 +146,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
   );
 }
 
-type PriceEdit = { orderId: number; price: string; paidAmount: string };
+type PriceEdit = { orderId: number; price: string; paidAmount: string; currency: "USD" | "LBP" };
 
 async function patchPrice(orderId: number, price: number, paidAmount: number) {
   const token = getStoredToken();
@@ -179,6 +184,7 @@ export default function Reception() {
     bagColor: "",
     price: "",
     paidAmount: "0",
+    currency: "USD" as "USD" | "LBP",
     deliveryDate: "",
     deliveryTime: "",
     notes: "",
@@ -254,8 +260,8 @@ export default function Reception() {
 
   const handleSavePrice = async (orderId: number) => {
     if (!editingPrice || editingPrice.orderId !== orderId) return;
-    const price = Number(editingPrice.price);
-    const paid  = Number(editingPrice.paidAmount);
+    const price = toUsd(Number(editingPrice.price), editingPrice.currency);
+    const paid  = toUsd(Number(editingPrice.paidAmount), editingPrice.currency);
     if (isNaN(price) || price < 0) { toast.error("السعر غير صالح"); return; }
     setSavingPrice(true);
     try {
@@ -291,8 +297,8 @@ export default function Reception() {
           workerId: form.workerId ? parseInt(form.workerId) : undefined,
           piecesCount: parseInt(form.piecesCount),
           bagColor: form.bagColor || undefined,
-          price: Number(form.price),
-          paidAmount: Number(form.paidAmount || 0),
+          price: toUsd(Number(form.price), form.currency),
+          paidAmount: toUsd(Number(form.paidAmount || 0), form.currency),
           deliveryDate: form.deliveryDate || undefined,
           deliveryTime: form.deliveryTime || undefined,
           notes: form.notes || undefined,
@@ -301,7 +307,7 @@ export default function Reception() {
 
       toast.success("تم إضافة الطلبية ✓");
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", deliveryDate: "", deliveryTime: "", notes: "" });
+      setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", currency: form.currency, deliveryDate: "", deliveryTime: "", notes: "" });
       setOpen(false);
     } catch {
       toast.error("حدث خطأ");
@@ -409,10 +415,17 @@ export default function Reception() {
                       <div className="flex items-center gap-1.5 flex-wrap pt-1">
                         <Input type="number" min="0" value={editingPrice.price}
                           onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
-                          className="h-7 text-xs w-24" placeholder="السعر" />
+                          className="h-7 text-xs w-20" placeholder="السعر" />
                         <Input type="number" min="0" value={editingPrice.paidAmount}
                           onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
-                          className="h-7 text-xs w-24" placeholder="المدفوع" />
+                          className="h-7 text-xs w-20" placeholder="المدفوع" />
+                        <button
+                          type="button"
+                          onClick={() => setEditingPrice(p => p && { ...p, currency: p.currency === "USD" ? "LBP" : "USD" })}
+                          className="h-7 px-2 rounded-md border text-xs font-bold bg-muted hover:bg-muted/80"
+                        >
+                          {editingPrice.currency === "USD" ? "$" : "ل.ل"}
+                        </button>
                         <Button size="icon" className="h-7 w-7" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
                           {savingPrice ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                         </Button>
@@ -428,7 +441,7 @@ export default function Reception() {
                         )}
                         <button
                           className="mr-auto text-muted-foreground hover:text-foreground"
-                          onClick={() => setEditingPrice({ orderId: order.id, price: String(Number(order.price)), paidAmount: String(Number(order.paidAmount)) })}
+                          onClick={() => setEditingPrice({ orderId: order.id, price: String(Number(order.price)), paidAmount: String(Number(order.paidAmount)), currency: "USD" })}
                         >
                           <Pencil className="w-3 h-3" />
                         </button>
@@ -560,7 +573,16 @@ export default function Reception() {
             <div className="grid grid-cols-2 gap-3">
               <div className="space-y-1">
                 <Label>السعر <span className="text-destructive">*</span></Label>
-                <Input type="number" min="0" value={form.price} onChange={e => set("price", e.target.value)} placeholder="0" />
+                <div className="flex gap-1">
+                  <Input type="number" min="0" value={form.price} onChange={e => set("price", e.target.value)} placeholder="0" className="flex-1" />
+                  <button
+                    type="button"
+                    onClick={() => set("currency", form.currency === "USD" ? "LBP" : "USD")}
+                    className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80"
+                  >
+                    {form.currency === "USD" ? "$" : "ل.ل"}
+                  </button>
+                </div>
               </div>
               <div className="space-y-1">
                 <Label>المدفوع مقدماً</Label>
