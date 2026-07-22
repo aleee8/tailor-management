@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
@@ -43,14 +43,46 @@ async function assignWorker(orderId: number, workerId: number | null) {
 type Worker = { id: number; name: string; active?: boolean };
 type AnyOrder = { id: number; workerId?: number | null; customerName?: string | null; orderNumber?: string | null; piecesCount?: number; bagColor?: string | null; workerName?: string | null; deliveryDate?: string | null; deliveryTime?: string | null; price?: number | string; paidAmount?: number | string; status: OrderStatus; notes?: string | null };
 
-function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onDeliver, onClose }: {
+function StatusButtons({ order, isPending, onStatus, onClose }: {
+  order: AnyOrder;
+  isPending: boolean;
+  onStatus: (status: OrderStatus) => void;
+  onClose?: () => void;
+}) {
+  const btns: { status: OrderStatus; label: string; icon: React.ElementType; cls: string }[] = [
+    { status: OrderStatus.in_progress, label: "قيد العمل",   icon: Wrench,       cls: "bg-blue-600 hover:bg-blue-700 text-white" },
+    { status: OrderStatus.ready,       label: "جاهزة",       icon: CheckCircle2, cls: "bg-emerald-600 hover:bg-emerald-700 text-white" },
+    { status: OrderStatus.delivered,   label: "تم التسليم",  icon: PackageCheck, cls: "bg-gray-700 hover:bg-gray-800 text-white" },
+  ];
+  return (
+    <div className="flex gap-1.5 pt-1 flex-wrap">
+      {btns.map(b => (
+        <Button
+          key={b.status}
+          size="sm"
+          className={`flex-1 gap-1.5 text-xs min-w-[90px] ${b.cls} ${order.status === b.status ? "ring-2 ring-offset-1 ring-current opacity-80" : ""}`}
+          disabled={isPending || order.status === b.status}
+          onClick={() => onStatus(b.status)}
+        >
+          <b.icon className="w-3.5 h-3.5" />
+          {b.label}
+        </Button>
+      ))}
+      {onClose && (
+        <Button variant="outline" size="sm" onClick={onClose}><XIcon className="w-4 h-4" /></Button>
+      )}
+    </div>
+  );
+}
+
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose }: {
   order: AnyOrder;
   workers: Worker[];
   formatCurrency: (n: number) => string;
   isPending: boolean;
   assigning: number | null;
   onAssign: (orderId: number, workerId: number | null) => void;
-  onDeliver: () => void;
+  onStatus: (status: OrderStatus) => void;
   onClose?: () => void;
 }) {
   return (
@@ -104,19 +136,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
         </Select>
         {assigning === order.id && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
       </div>
-      <div className="flex gap-2 pt-1">
-        {order.status !== OrderStatus.delivered ? (
-          <Button className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white" disabled={isPending} onClick={onDeliver}>
-            <PackageCheck className="w-4 h-4" />
-            تم التسليم
-          </Button>
-        ) : (
-          <p className="flex-1 text-center text-sm text-muted-foreground py-1">تم تسليم هذه الطلبية</p>
-        )}
-        {onClose && (
-          <Button variant="outline" onClick={onClose}><XIcon className="w-4 h-4" /></Button>
-        )}
-      </div>
+      <StatusButtons order={order} isPending={isPending} onStatus={onStatus} onClose={onClose} />
     </div>
   );
 }
@@ -212,12 +232,17 @@ export default function Reception() {
       )
     : [];
 
-  const markDelivered = (orderId: number) => {
+  const changeStatus = (orderId: number, status: OrderStatus) => {
+    const labels: Record<string, string> = {
+      in_progress: "قيد العمل ✓",
+      ready: "جاهزة ✓",
+      delivered: "تم التسليم ✓",
+    };
     updateStatus.mutate(
-      { id: orderId, data: { status: OrderStatus.delivered } },
+      { id: orderId, data: { status } },
       {
         onSuccess: () => {
-          toast.success("تم التسليم ✓");
+          toast.success(labels[status] ?? "تم التحديث ✓");
           queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
         },
         onError: () => toast.error("حدث خطأ"),
@@ -414,7 +439,11 @@ export default function Reception() {
                     {STATUS_ARABIC[order.status]}
                   </Badge>
                 </div>
-
+                <StatusButtons
+                  order={order}
+                  isPending={updateStatus.isPending}
+                  onStatus={status => changeStatus(order.id, status)}
+                />
               </CardContent>
             </Card>
           ))
@@ -445,7 +474,7 @@ export default function Reception() {
               isPending={updateStatus.isPending}
               assigning={assigning}
               onAssign={handleAssign}
-              onDeliver={() => { markDelivered(scannedOrder.id); closeScanDialog(); }}
+              onStatus={status => { changeStatus(scannedOrder.id, status); if (status === OrderStatus.delivered) closeScanDialog(); }}
               onClose={closeScanDialog}
             />
           )}
@@ -463,7 +492,7 @@ export default function Reception() {
                   isPending={updateStatus.isPending}
                   assigning={assigning}
                   onAssign={handleAssign}
-                  onDeliver={() => markDelivered(order.id)}
+                  onStatus={status => changeStatus(order.id, status)}
                 />
               ))}
             </div>
