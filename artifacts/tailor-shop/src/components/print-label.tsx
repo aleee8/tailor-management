@@ -2,33 +2,30 @@ import { Order } from "@workspace/api-client-react";
 import { formatDate } from "@/lib/utils";
 import { formatCurrencyWith } from "@/lib/currency";
 
-/**
- * Inject HTML into the current document, call window.print(), then clean up.
- * This is the most reliable approach inside Replit's proxied iframe:
- *   - Same origin → fonts & assets load
- *   - No popup needed
- *   - @media print hides everything else
- */
 function printInPage(innerHtml: string, bodyStyles: string) {
-  // Remove any leftover from a previous call
   document.getElementById("__print_root__")?.remove();
   document.getElementById("__print_media__")?.remove();
 
-  // <style> that hides the whole app during printing
   const style = document.createElement("style");
   style.id = "__print_media__";
   style.textContent = `
     @media print {
-      body > *:not(#__print_root__) { display: none !important; }
-      #__print_root__ { display: block !important; }
-      @page { size: 80mm portrait; margin: 0; }
-      html, body { width: 80mm; }
+      @page {
+        size: 72mm auto;
+        margin: 0;
+      }
+      body > *:not(#__print_root__) {
+        display: none !important;
+      }
+      #__print_root__ {
+        display: block !important;
+        width: 100% !important;
+        visibility: visible !important;
+      }
     }
-    #__print_root__ { display: none; }
   `;
   document.head.appendChild(style);
 
-  // Container with the receipt HTML
   const root = document.createElement("div");
   root.id = "__print_root__";
   root.dir = "rtl";
@@ -37,23 +34,18 @@ function printInPage(innerHtml: string, bodyStyles: string) {
   root.innerHTML = innerHtml;
   document.body.appendChild(root);
 
-  // Wait one frame for layout, then print
-  requestAnimationFrame(() => {
-    requestAnimationFrame(() => {
-      window.print();
-      // Clean up after the print dialog closes
-      setTimeout(() => {
-        root.remove();
-        style.remove();
-      }, 1000);
-    });
-  });
+  // انتظر قليلاً لضمان تحميل الخطوط والمحتوى قبل الطباعة
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      root.remove();
+      style.remove();
+    }, 1000);
+  }, 300);
 }
 
 // ── Shared receipt styles (80 mm thermal) ───────────────────────────────────
-const BODY_STYLE =
-  "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;" +
-  "color:#000;background:#fff;width:72mm;padding:3mm 4mm;";
+const BODY_STYLE = "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;background:#fff;width:100%;padding:2mm;";
 
 const CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
