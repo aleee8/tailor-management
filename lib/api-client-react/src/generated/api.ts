@@ -33,6 +33,7 @@ import type {
   ListOrdersParams,
   ListWorkerHoursParams,
   Order,
+  OrderAssignmentEntry,
   OrderInput,
   OrderStatusUpdate,
   OrderUpdate,
@@ -2497,6 +2498,39 @@ export function useGetStatusBreakdown<TData = Awaited<ReturnType<typeof getStatu
   const queryOptions = getGetStatusBreakdownQueryOptions(options)
 
   const query = useQuery(queryOptions) as  UseQueryResult<TData, TError> & { queryKey: QueryKey };
+
+  return withQueryKey(query, queryOptions.queryKey);
+}
+
+
+/**
+ * @summary Get assignment history for an order
+ */
+export const getGetOrderAssignmentHistoryUrl = (id: number) => `/orders/${id}/assignment-history`;
+
+export const getOrderAssignmentHistory = async (id: number, options?: RequestInit): Promise<OrderAssignmentEntry[]> => {
+  return customFetch<OrderAssignmentEntry[]>(getGetOrderAssignmentHistoryUrl(id), { ...options });
+};
+
+export const getGetOrderAssignmentHistoryQueryKey = (id: number) => [`/orders/${id}/assignment-history`] as const;
+
+export const getGetOrderAssignmentHistoryQueryOptions = <TData = Awaited<ReturnType<typeof getOrderAssignmentHistory>>, TError = ErrorType<unknown>>(id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrderAssignmentHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}) => {
+  const {query: queryOptions, request: requestOptions} = options ?? {};
+  const queryKey = queryOptions?.queryKey ?? getGetOrderAssignmentHistoryQueryKey(id);
+  const queryFn: QueryFunction<Awaited<ReturnType<typeof getOrderAssignmentHistory>>> = ({ signal }) => getOrderAssignmentHistory(id, { signal, ...requestOptions });
+  return { queryKey, queryFn, enabled: id !== null && id !== undefined, ...queryOptions } as UseQueryOptions<Awaited<ReturnType<typeof getOrderAssignmentHistory>>, TError, TData> & { queryKey: QueryKey };
+};
+
+export type GetOrderAssignmentHistoryQueryResult = NonNullable<Awaited<ReturnType<typeof getOrderAssignmentHistory>>>;
+export type GetOrderAssignmentHistoryQueryError = ErrorType<unknown>;
+
+export function useGetOrderAssignmentHistory<TData = Awaited<ReturnType<typeof getOrderAssignmentHistory>>, TError = ErrorType<unknown>>(
+  id: number, options?: { query?:UseQueryOptions<Awaited<ReturnType<typeof getOrderAssignmentHistory>>, TError, TData>, request?: SecondParameter<typeof customFetch>}
+): UseQueryResult<TData, TError> & { queryKey: QueryKey } {
+
+  const queryOptions = getGetOrderAssignmentHistoryQueryOptions(id, options)
+
+  const query = useQuery(queryOptions) as UseQueryResult<TData, TError> & { queryKey: QueryKey };
 
   return withQueryKey(query, queryOptions.queryKey);
 }

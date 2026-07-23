@@ -54,6 +54,7 @@ import {
 } from "@/components/ui/select";
 import { toast } from "sonner";
 import { printOrderLabel } from "@/components/print-label";
+import { AssignmentHistorySection } from "@/components/assignment-history";
 import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", "أسود", "رمادي", "بنفسجي", "بيج", "بني", "برتقالي", "وردي"];
@@ -360,6 +361,7 @@ export default function Orders() {
                   {scannedOrder.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {scannedOrder.deliveryTime}</span>}
                 </div>
               )}
+              <AssignmentHistorySection orderId={scannedOrder.id} />
               {(() => {
                 const remaining = Number(scannedOrder.price) - Number(scannedOrder.paidAmount);
                 return (

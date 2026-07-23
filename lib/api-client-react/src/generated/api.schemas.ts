@@ -240,6 +240,16 @@ export interface StatusBreakdown {
   delivered: number;
 }
 
+export interface OrderAssignmentEntry {
+  id: number;
+  orderId: number;
+  /** @nullable */
+  workerId?: number | null;
+  /** @nullable */
+  workerName?: string | null;
+  assignedAt: string;
+}
+
 export type ListCustomersParams = {
 /**
  * Search by name or phone

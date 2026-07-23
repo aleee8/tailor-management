@@ -709,3 +709,20 @@ export const GetStatusBreakdownResponse = zod.object({
 })
 
 
+/**
+ * @summary Get assignment history for an order
+ */
+export const GetOrderAssignmentHistoryParams = zod.object({
+  "id": zod.coerce.number()
+})
+
+export const GetOrderAssignmentHistoryResponseItem = zod.object({
+  "id": zod.number(),
+  "orderId": zod.number(),
+  "workerId": zod.number().nullish(),
+  "workerName": zod.string().nullish(),
+  "assignedAt": zod.string()
+})
+export const GetOrderAssignmentHistoryResponse = zod.array(GetOrderAssignmentHistoryResponseItem)
+
+

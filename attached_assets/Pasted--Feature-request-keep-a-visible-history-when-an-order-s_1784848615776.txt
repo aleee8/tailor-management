@@ -1,0 +1,69 @@
+# Feature request — keep a visible history when an order's worker is reassigned
+
+## What's happening now vs. what's needed
+
+**Current behavior:** `PATCH /orders/:id/assign` (in `artifacts/api-server/src/routes/orders.ts`) simply overwrites the order's `workerId` field:
+```ts
+await db.update(ordersTable).set({ workerId: workerId ?? null }).where(eq(ordersTable.id, id)).returning();
+```
+There's no record kept anywhere of who was assigned before. If an order moves from tailor A to tailor B, tailor A's name is just gone — nothing shows that the order was ever with them.
+
+**Wanted behavior:** Keep showing the current assigned worker exactly as today, but also keep a visible history/timeline of every assignment change on that order — e.g. "Assigned to Ahmad — Jul 20, 2:00 PM" → "Reassigned to Khalil — Jul 22, 9:00 AM" — so the shop can see the process an order went through, not just who has it right now.
+
+---
+
+## 1. Add a new database table to record assignment history
+
+**File:** `lib/db/src/schema/orders.ts` (or a new file `lib/db/src/schema/order_assignments.ts`, exported from `lib/db/src/schema/index.ts` the same way the other schema files are)
+
+```ts
+export const orderAssignmentsTable = pgTable("order_assignments", {
+  id: serial("id").primaryKey(),
+  orderId: integer("order_id").notNull().references(() => ordersTable.id, { onDelete: "cascade" }),
+  workerId: integer("worker_id").references(() => workersTable.id),
+  workerName: text("worker_name"), // snapshot of the worker's name at the time, so history stays readable even if a worker is later renamed or removed
+  assignedAt: timestamp("assigned_at").defaultNow().notNull(),
+});
+```
+After adding this, run `pnpm --filter @workspace/db run push` to apply it to the database.
+
+---
+
+## 2. Record a history entry whenever the assigned worker actually changes
+
+**File:** `artifacts/api-server/src/routes/orders.ts`
+
+**In `PATCH /orders/:id/assign`:** before/after updating the order, only if the new `workerId` is actually different from the order's current `workerId`, insert a new row into `orderAssignmentsTable` with the new `workerId`, a snapshot of that worker's current name (look it up from `workersTable`, or `null`/`"—"` if unassigning), and `assignedAt: new Date()`. Wrap the update + history insert in the same `db.transaction(...)` so they can't get out of sync.
+
+**In `POST /orders`** (order creation): if a `workerId` is provided at creation time, also insert the first history row right away, so the timeline always starts from the very first assignment rather than only showing changes made after the fact.
+
+---
+
+## 3. Add an endpoint to fetch an order's assignment history
+
+**File:** `artifacts/api-server/src/routes/orders.ts`
+
+Add `GET /orders/:id/assignment-history`, returning all rows from `orderAssignmentsTable` for that order, ordered oldest → newest (or newest → oldest, whichever reads better in the UI — oldest first for a "timeline" feel is probably clearest). This doesn't need a middleware change — the existing `GET /orders.*` pattern in `middleware/auth.ts` already covers any new sub-path under `/orders`, so admin, reception, and worker can all already reach it.
+
+Also add the matching entry to `lib/api-spec/openapi.yaml` (a new path + response schema, following the same pattern as the other order endpoints) and regenerate `lib/api-zod` and `lib/api-client-react` from it, so a typed React Query hook (something like `useGetOrderAssignmentHistory`) is available on the frontend.
+
+---
+
+## 4. Show the history in the UI
+
+**Files:** `artifacts/tailor-shop/src/pages/orders.tsx` and `artifacts/tailor-shop/src/pages/worker-desk.tsx` (wherever an order's details are already expanded/shown, including the scanned-order view)
+
+Add a small collapsible "سجل التكليف" (assignment history) section showing each entry as a simple line, oldest to newest, e.g.:
+```
+أحمد — 20 يوليو، 2:00 م
+   ↓
+خليل — 22 يوليو، 9:00 ص  (الحالي)
+```
+Mark the most recent entry as "الحالي" (current) so it's obviously distinguishable from past ones. Keep this collapsed/secondary by default (e.g. behind a small "عرض السجل" / "show history" toggle) so it doesn't clutter the main order view for people who just want to see who has it right now.
+
+---
+
+### Notes for whoever picks this up
+- This is additive — nothing about how "current worker" works today should change; this only adds a history log alongside it.
+- After implementing, please test the actual scenario: create an order assigned to worker A, reassign it to worker B, then reassign again to worker C, and confirm all three show up in order in the history view, with C marked as current.
+- Run `pnpm run typecheck` afterward and confirm it's still clean.

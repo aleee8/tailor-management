@@ -454,6 +454,29 @@ paths:
         "404":
           description: Not found
 
+  /orders/{id}/assignment-history:
+    get:
+      operationId: getOrderAssignmentHistory
+      tags: [orders]
+      summary: Get assignment history for an order
+      parameters:
+        - in: path
+          name: id
+          required: true
+          schema:
+            type: integer
+      responses:
+        "200":
+          description: Assignment history (oldest first)
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: "#/components/schemas/OrderAssignmentEntry"
+        "404":
+          description: Not found
+
   /orders/{id}/status:
     patch:
       operationId: updateOrderStatus
@@ -835,6 +858,21 @@ components:
         paidAmount:
           type: number
         notes:
+          type: string
+
+    OrderAssignmentEntry:
+      type: object
+      required: [id, orderId, assignedAt]
+      properties:
+        id:
+          type: integer
+        orderId:
+          type: integer
+        workerId:
+          type: ["integer", "null"]
+        workerName:
+          type: ["string", "null"]
+        assignedAt:
           type: string
 
     OrderStatusUpdate:

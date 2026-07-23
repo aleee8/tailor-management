@@ -1,6 +1,6 @@
 import { Router } from "express";
-import { db, ordersTable, customersTable, workersTable, paymentsTable } from "@workspace/db";
-import { eq, ilike, or, sql, desc, and } from "drizzle-orm";
+import { db, ordersTable, customersTable, workersTable, paymentsTable, orderAssignmentsTable } from "@workspace/db";
+import { eq, ilike, or, sql, desc, and, asc } from "drizzle-orm";
 import {
   ListOrdersQueryParams,
   CreateOrderBody,
@@ -100,6 +100,17 @@ router.post("/orders", async (req, res) => {
         .set({ orderNumber })
         .where(eq(ordersTable.id, inserted.id))
         .returning();
+
+      // Record initial assignment history if a worker was set at creation time
+      if (rest.workerId) {
+        const [w] = await tx.select().from(workersTable).where(eq(workersTable.id, rest.workerId));
+        await tx.insert(orderAssignmentsTable).values({
+          orderId: updated.id,
+          workerId: rest.workerId,
+          workerName: w?.name ?? null,
+        });
+      }
+
       return [updated];
     });
 
@@ -143,6 +154,35 @@ router.get("/orders/scan/:orderNumber", async (req, res) => {
     res.json(mapOrder(row.order, row.customerName, row.workerName, row.customerPhone));
   } catch (err) {
     req.log.error({ err }, "Error scanning order");
+    res.status(500).json({ error: "Internal server error" });
+  }
+});
+
+// GET /orders/:id/assignment-history  — must be before /:id
+router.get("/orders/:id/assignment-history", async (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
+
+    // Verify the order exists
+    const [order] = await db.select({ id: ordersTable.id }).from(ordersTable).where(eq(ordersTable.id, id));
+    if (!order) { res.status(404).json({ error: "Order not found" }); return; }
+
+    const rows = await db
+      .select()
+      .from(orderAssignmentsTable)
+      .where(eq(orderAssignmentsTable.orderId, id))
+      .orderBy(asc(orderAssignmentsTable.assignedAt));
+
+    res.json(rows.map(r => ({
+      id: r.id,
+      orderId: r.orderId,
+      workerId: r.workerId ?? null,
+      workerName: r.workerName ?? null,
+      assignedAt: r.assignedAt instanceof Date ? r.assignedAt.toISOString() : r.assignedAt,
+    })));
+  } catch (err) {
+    req.log.error({ err }, "Error fetching assignment history");
     res.status(500).json({ error: "Internal server error" });
   }
 });
@@ -261,11 +301,36 @@ router.patch("/orders/:id/assign", async (req, res) => {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
     const { workerId } = req.body;
-    const [order] = await db
-      .update(ordersTable)
-      .set({ workerId: workerId ?? null })
-      .where(eq(ordersTable.id, id))
-      .returning();
+    const newWorkerId: number | null = workerId ?? null;
+
+    const [order] = await db.transaction(async (tx) => {
+      // Fetch current state to detect whether the worker actually changed
+      const [current] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id));
+      if (!current) return [null as any];
+
+      const [updated] = await tx
+        .update(ordersTable)
+        .set({ workerId: newWorkerId })
+        .where(eq(ordersTable.id, id))
+        .returning();
+
+      // Only record a history entry when the worker genuinely changed
+      if (current.workerId !== newWorkerId) {
+        let workerName: string | null = null;
+        if (newWorkerId) {
+          const [w] = await tx.select().from(workersTable).where(eq(workersTable.id, newWorkerId));
+          workerName = w?.name ?? null;
+        }
+        await tx.insert(orderAssignmentsTable).values({
+          orderId: id,
+          workerId: newWorkerId,
+          workerName,
+        });
+      }
+
+      return [updated];
+    });
+
     if (!order) { res.status(404).json({ error: "Not found" }); return; }
     res.json({ success: true });
   } catch (err) {

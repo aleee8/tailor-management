@@ -29,6 +29,7 @@ import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
+import { AssignmentHistorySection } from "@/components/assignment-history";
 
 type PriceEdit = { orderId: number; price: string; paidAmount: string };
 
@@ -385,6 +386,9 @@ export default function WorkerDesk() {
                   </div>
                 )}
               </div>
+
+              {/* Assignment history */}
+              <AssignmentHistorySection orderId={scannedOrder.id} />
 
               {/* Worker reassignment */}
               <div className="space-y-1.5">
