@@ -114,20 +114,22 @@ export default function Login() {
           </form>
         </div>
 
-        {/* Password hints */}
-        <div className="bg-white/5 rounded-xl p-4 space-y-2 text-xs" dir="rtl">
-          {[
-            { label: "مدير",    hint: "admin",     color: "text-amber-400" },
-            { label: "استلام",  hint: "reception",  color: "text-sky-400" },
-            { label: "عامل",    hint: "worker",     color: "text-emerald-400" },
-          ].map(r => (
-            <div key={r.label} className="flex items-center justify-between">
-              <span className="text-slate-400">{r.label}:</span>
-              <span className={`font-mono font-bold tracking-widest select-all ${r.color}`}>{r.hint}</span>
-            </div>
-          ))}
-          <p className="text-slate-600 text-center pt-1">غيّر كلمات المرور من الـ Secrets</p>
-        </div>
+        {/* Password hints — dev only, never shown in production */}
+        {import.meta.env.DEV && (
+          <div className="bg-white/5 rounded-xl p-4 space-y-2 text-xs" dir="rtl">
+            {[
+              { label: "مدير",   hint: "admin",     color: "text-amber-400" },
+              { label: "استلام", hint: "reception",  color: "text-sky-400" },
+              { label: "عامل",   hint: "worker",     color: "text-emerald-400" },
+            ].map(r => (
+              <div key={r.label} className="flex items-center justify-between">
+                <span className="text-slate-400">{r.label}:</span>
+                <span className={`font-mono font-bold tracking-widest select-all ${r.color}`}>{r.hint}</span>
+              </div>
+            ))}
+            <p className="text-slate-600 text-center pt-1">غيّر كلمات المرور من الـ Secrets</p>
+          </div>
+        )}
       </div>
     </div>
   );

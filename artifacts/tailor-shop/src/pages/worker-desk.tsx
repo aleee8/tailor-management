@@ -85,6 +85,30 @@ export default function WorkerDesk() {
 
   React.useEffect(() => { if (scannedOrder && !scanLoading) setDialogOpen(true); }, [scannedOrder, scanLoading]);
 
+  // Auto-mark order as "ready" when a worker scans an in_progress order — no button tap needed
+  const autoReadyRef = useRef<string | null>(null);
+  React.useEffect(() => {
+    if (
+      scannedOrder &&
+      scannedOrder.status === OrderStatus.in_progress &&
+      autoReadyRef.current !== scannedOrder.orderNumber
+    ) {
+      autoReadyRef.current = scannedOrder.orderNumber;
+      updateStatus.mutate(
+        { id: scannedOrder.id, data: { status: OrderStatus.ready } },
+        {
+          onSuccess: () => {
+            toast.success("تم تجهيز الطلبية ✓");
+            queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+            queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          },
+          onError: () => toast.error("حدث خطأ أثناء تجهيز الطلبية"),
+        }
+      );
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [scannedOrder]);
+
   const handleScan = (e: React.FormEvent) => {
     e.preventDefault();
     const code = scanInput.trim();

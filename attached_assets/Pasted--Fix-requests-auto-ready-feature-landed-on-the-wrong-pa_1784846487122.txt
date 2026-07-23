@@ -1,0 +1,62 @@
+# Fix requests — auto-ready feature landed on the wrong page + login screen leak
+
+## 1. [CRITICAL — this is why "scanning as a worker doesn't work"] Auto-ready-on-scan was added to the wrong page
+
+**What happened:** The auto-ready-on-scan logic was correctly added to `artifacts/tailor-shop/src/pages/scan.tsx`. The problem is that page is nested under `<RequireAdmin>` in `src/App.tsx` — it's admin-only. Workers never land on it. When a worker logs in, `App.tsx` redirects them to `/work`, which renders a **separate** component, `src/pages/worker-desk.tsx` — this page has its own independent barcode-scan implementation (its own `scanQuery`/`scannedOrder` state, its own dialog, its own manual status buttons), completely separate from `scan.tsx`. That page never received the auto-ready change, which is why nothing happens when a worker scans.
+
+(I confirmed the backend itself is fine — login, `/api/auth/me`, and the status-update endpoint all work correctly for the worker role when tested directly. This is purely a "the fix went in the wrong file" issue.)
+
+**Fix:** Add the same auto-ready-on-scan behavior to `artifacts/tailor-shop/src/pages/worker-desk.tsx` instead (in addition to, or instead of, the one in `scan.tsx` — up to you, but `worker-desk.tsx` is the one that actually matters since it's the only scan surface workers ever see).
+
+`worker-desk.tsx` already has everything needed in scope — `scannedOrder` (from `useScanOrderBarcode`), `updateStatus` (from `useUpdateOrderStatus`), `OrderStatus`, and `toast` are all already imported and used elsewhere in this file. Add a new effect right after the existing one at line 86:
+
+```tsx
+// existing:
+React.useEffect(() => { if (scannedOrder && !scanLoading) setDialogOpen(true); }, [scannedOrder, scanLoading]);
+
+// add this new effect:
+const autoReadyRef = useRef<string | null>(null);
+
+React.useEffect(() => {
+  if (
+    scannedOrder &&
+    scannedOrder.status === OrderStatus.in_progress &&
+    autoReadyRef.current !== scannedOrder.orderNumber
+  ) {
+    autoReadyRef.current = scannedOrder.orderNumber;
+    updateStatus.mutate(
+      { id: scannedOrder.id, data: { status: OrderStatus.ready } },
+      {
+        onSuccess: () => {
+          toast.success("تم تجهيز الطلبية ✓");
+          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+        },
+        onError: () => toast.error("حدث خطأ أثناء تجهيز الطلبية"),
+      }
+    );
+  }
+// eslint-disable-next-line react-hooks/exhaustive-deps
+}, [scannedOrder]);
+```
+
+Notes:
+- `worker-desk.tsx` is used by the shared "worker" login only (per `App.tsx` routing), so there's no need for a role check here the way `scan.tsx` needed one — anyone on this page is already a worker.
+- Since this page shows all orders in a list too (not just the scanned one), double-check the auto-ready update also refreshes the order in that list view (the `getListOrdersQueryKey()` invalidation above handles that).
+- After this change, please actually test it the way it'll really be used: log in as worker, scan an order that's `in_progress`, confirm it flips to `ready` without tapping anything, and confirm scanning it again doesn't re-fire.
+
+---
+
+## 2. [SECURITY — found while investigating the above] Login screen displays all passwords as plaintext hints
+
+**File:** `artifacts/tailor-shop/src/pages/login.tsx`
+
+**What's happening:** The bottom of the login screen has a "Password hints" section that displays the literal strings `admin`, `reception`, and `worker` next to each role, visible to anyone who opens the login page — no login required to see it.
+
+**Fix:** Remove this hints block entirely from the production UI. If it's useful to keep something like it for your own reference while testing, keep it only behind a dev-mode flag (e.g. only rendered when `import.meta.env.DEV` is true) so it never shows up on the real deployed site.
+
+---
+
+### Notes for whoever picks this up
+- Item 1 is the actual bug you reported — please prioritize it.
+- Item 2 is unrelated but was sitting right there in the same area of the code — worth cleaning up in the same pass since it's a real exposure once this goes live with real passwords.
