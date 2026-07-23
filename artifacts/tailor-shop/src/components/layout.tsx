@@ -13,6 +13,7 @@ import {
   LogOut,
   Trash2,
   AlertTriangle,
+  Printer,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -26,6 +27,7 @@ import { Label } from "@/components/ui/label";
 import { useCurrency, type Currency } from "@/lib/currency";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
+import { getPaperWidthMm, setPaperWidthMm } from "@/components/print-label";
 import { useQueryClient } from "@tanstack/react-query";
 
 const NAV_ITEMS = [
@@ -76,6 +78,62 @@ function LogoutButton() {
       <LogOut className="w-4 h-4" />
       تسجيل الخروج
     </button>
+  );
+}
+
+function PaperWidthDialog() {
+  const [open, setOpen] = React.useState(false);
+  const [width, setWidth] = React.useState<58 | 80>(() => getPaperWidthMm());
+
+  function handleSelect(w: 58 | 80) {
+    setPaperWidthMm(w);
+    setWidth(w);
+    setOpen(false);
+  }
+
+  return (
+    <>
+      <button
+        onClick={() => setOpen(true)}
+        className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
+      >
+        <Printer className="w-4 h-4" />
+        ورق الطابعة: {width}mm
+      </button>
+
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent dir="rtl" className="max-w-xs">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Printer className="w-4 h-4" />
+              عرض ورق الطابعة
+            </DialogTitle>
+            <DialogDescription>
+              اختر عرض ورق طابعة الفواتير. الأكثر شيوعاً للطابعات الحرارية هو 80mm.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="space-y-2 py-1">
+            {([80, 58] as const).map((w) => (
+              <button
+                key={w}
+                onClick={() => handleSelect(w)}
+                className={cn(
+                  "w-full flex items-center gap-3 p-3 rounded-lg border transition-colors text-right",
+                  width === w
+                    ? "border-sidebar-primary bg-sidebar-primary/10 font-semibold"
+                    : "border-border hover:bg-muted/40"
+                )}
+              >
+                <span className="font-mono font-bold text-lg w-14">{w}mm</span>
+                <span className="text-sm text-muted-foreground">
+                  {w === 80 ? "الأكثر شيوعاً — طابعات 80mm" : "الحجم الصغير — طابعات 58mm"}
+                </span>
+              </button>
+            ))}
+          </div>
+        </DialogContent>
+      </Dialog>
+    </>
   );
 }
 
@@ -263,6 +321,7 @@ function SidebarContent({ currentLocation, onNavigate }: { currentLocation: stri
 
       <div className="p-4 border-t border-sidebar-border space-y-3">
         <CurrencyToggle />
+        <PaperWidthDialog />
         <LogoutButton />
         <ResetDataDialog />
         <div className="text-xs text-sidebar-foreground/50 text-center">

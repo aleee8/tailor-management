@@ -1,0 +1,76 @@
+# Fix requests — barcode scanning, printer, and auto-ready-on-scan feature
+
+## 1. [ROOT CAUSE — likely fix for "barcode doesn't scan"] Replace the font-based fake barcode with a real generated barcode
+
+**File:** `artifacts/tailor-shop/src/components/print-label.tsx` (functions `printBagLabel`, `printOrderLabel`, `printWorkerBadge`)
+
+**Current behavior:** The barcode shown/printed on labels isn't a real barcode image. It's plain text (e.g. `*ORD-00001*`) styled with a Google Font called `Libre Barcode 39 Text`, which just makes the text *look* like barcode bars:
+```css
+.barcode {
+  font-family: 'Libre Barcode 39 Text', monospace;
+  font-size: 30pt; ...
+}
+```
+
+**Why this is almost certainly the cause of "the scanner reads nothing":** Decorative "barcode fonts" like this one are not a reliable substitute for an actual generated barcode. Two separate problems stack on top of each other:
+1. This is a web font loaded from Google Fonts. If it hasn't fully finished loading by the time `window.print()` fires (there's only a 300ms delay before print in `printInPage()`), the browser silently falls back to a normal monospace font — so it prints as plain readable characters, not bars, and a scanner has nothing to decode.
+2. Even when the font *does* load, font glyphs are drawn by the browser's text renderer, not by a barcode encoder. Nothing guarantees the rendered bar widths and spacing precisely match the Code 39 specification a real scanner expects — browser print scaling, sub-pixel rounding, and printer DPI can all distort it further. It can look like "clean solid bars" to the human eye (as you confirmed) while still not being a mathematically valid, decodable barcode. This is a well-known failure mode of font-based barcodes in general — they're meant for quick visual mockups, not production scanning.
+
+**Fix:** Replace the font-based rendering with a real barcode-generation library, e.g. **JsBarcode** (`npm install jsbarcode`), which draws an actual Code 39 barcode as SVG/canvas with mathematically correct bar widths — no font, no guessing.
+
+Example of the kind of change needed in `printBagLabel`, `printOrderLabel`, and `printWorkerBadge`:
+```ts
+import JsBarcode from "jsbarcode";
+
+function renderBarcodeSvg(value: string): string {
+  const svgNs = "http://www.w3.org/2000/svg";
+  const svg = document.createElementNS(svgNs, "svg");
+  JsBarcode(svg, value, {
+    format: "CODE39",
+    width: 2,        // bar width in px — tune based on printer DPI/testing
+    height: 50,
+    displayValue: true,
+    fontSize: 14,
+    margin: 0,
+  });
+  return svg.outerHTML;
+}
+```
+Then use `renderBarcodeSvg(order.orderNumber)` (or `renderBarcodeSvg(workerBarcode(worker.id))` for badges) in place of the current `<span class="barcode">*${...}*</span>` markup, and drop the `Libre Barcode 39 Text` font/CSS class entirely since it's no longer needed.
+
+**Important:** I can't physically test scanning from here — please have someone actually scan a freshly printed label with the real scanner after this change, since that's the only way to fully confirm it's fixed. But this is the standard, correct fix for this exact symptom, so it should resolve it.
+
+---
+
+## 2. [Printer sizing] Make label paper width configurable instead of hardcoded
+
+**File:** `artifacts/tailor-shop/src/components/print-label.tsx`, function `printInPage`
+
+**Current behavior:** The print stylesheet hardcodes `@page { size: 72mm auto; }` for every label, regardless of what printer/paper the shop actually has. The shop isn't sure what their bill printer's paper width is (58mm and 80mm are the two common sizes for these printers) — if it doesn't match 72mm, labels can print cut off, oversized, or oddly scaled.
+
+**Fix:** Add a simple setting the shop can change themselves without needing a code change every time — for example, a dropdown in Settings (or a value stored in local settings/localStorage) for "Receipt printer width: 58mm / 80mm," and use that value to set `@page { size: ${width}mm auto; }` and scale the label content (including the new barcode's width/height) to fit. Default to 80mm since it's the more common size for shop receipt printers, but make it a one-tap change if it turns out to be the smaller 58mm size.
+
+---
+
+## 3. [New feature] Auto-set order status to "ready" when a worker scans it
+
+**File:** `artifacts/tailor-shop/src/pages/scan.tsx`
+
+**Requested behavior:** Right now, scanning an order barcode just looks up and displays the order — someone still has to manually tap a button to change its status. The shop wants: when a **worker** scans an order's barcode, if that order is currently `in_progress`, it should automatically flip to `ready` immediately, no extra tap needed.
+
+**Fix:**
+- In `scan.tsx`, use the existing `useAuth()` hook (`src/lib/auth.tsx`) to check the current logged-in role.
+- When a scanned order's data loads successfully (the `useScanOrderBarcode` query succeeds) **and** the current role is `"worker"` **and** the order's current status is `"in_progress"`, automatically call the existing `useUpdateOrderStatus` mutation to set status to `"ready"` (the same mutation `handleStatusChange` already uses) — no button press required.
+- Show a clear toast confirming it, e.g. "تم تجهيز الطلبية" ("order marked ready").
+- Keep today's manual status buttons working as-is for `admin`/`reception` roles (they may want to scan just to check on an order or take a payment without changing its status) — only make it automatic for the `worker` role.
+- Guard against repeat-triggering: if the same order is scanned again while already `ready` (or any other status), don't fire the update again — only auto-transition from `in_progress` → `ready`.
+
+**Note on how this behaves with your login setup:** since "worker" is currently one shared login used by all your tailors (not an individual account per person), this will auto-mark orders ready no matter *which* tailor is holding the scanner at the time — which matches how the physical scan/handoff already works in your shop, just worth knowing.
+
+---
+
+### Notes for whoever picks this up
+- Item 1 is the priority — it's the actual root cause fix for scanning not working at all.
+- Item 2 is a quick quality-of-life addition so the shop isn't stuck if their printer turns out to be a different width.
+- Item 3 is a pure feature add, independent of the other two — can be done in any order.
+- Please re-run `pnpm run typecheck` after all three and confirm it still passes cleanly.

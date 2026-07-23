@@ -1,17 +1,54 @@
+import JsBarcode from "jsbarcode";
 import { Order } from "@workspace/api-client-react";
 import { formatDate } from "@/lib/utils";
 import { formatCurrencyWith } from "@/lib/currency";
 
+// ── Paper width preference (stored in localStorage) ─────────────────────────
+const PAPER_WIDTH_KEY = "tailor_paper_width_mm";
+
+export function getPaperWidthMm(): 58 | 80 {
+  try {
+    const v = localStorage.getItem(PAPER_WIDTH_KEY);
+    if (v === "58") return 58;
+    if (v === "80") return 80;
+  } catch {}
+  return 80; // default: 80mm (most common thermal receipt printer)
+}
+
+export function setPaperWidthMm(mm: 58 | 80): void {
+  try { localStorage.setItem(PAPER_WIDTH_KEY, String(mm)); } catch {}
+}
+
+// ── Real SVG barcode (Code 39) ───────────────────────────────────────────────
+function renderBarcodeSvg(value: string, height = 50): string {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  // eslint-disable-next-line @typescript-eslint/no-explicit-any
+  JsBarcode(svg as any, value, {
+    format: "CODE39",
+    width: 2,
+    height,
+    displayValue: true,
+    fontSize: 13,
+    margin: 0,
+    background: "#ffffff",
+    lineColor: "#000000",
+  });
+  return svg.outerHTML;
+}
+
+// ── Print engine ─────────────────────────────────────────────────────────────
 function printInPage(innerHtml: string, bodyStyles: string) {
   document.getElementById("__print_root__")?.remove();
   document.getElementById("__print_media__")?.remove();
+
+  const widthMm = getPaperWidthMm();
 
   const style = document.createElement("style");
   style.id = "__print_media__";
   style.textContent = `
     @media print {
       @page {
-        size: 72mm auto;
+        size: ${widthMm}mm auto;
         margin: 0;
       }
       body > *:not(#__print_root__) {
@@ -34,7 +71,7 @@ function printInPage(innerHtml: string, bodyStyles: string) {
   root.innerHTML = innerHtml;
   document.body.appendChild(root);
 
-  // انتظر قليلاً لضمان تحميل الخطوط والمحتوى قبل الطباعة
+  // Wait for any pending layout/render before printing
   setTimeout(() => {
     window.print();
     setTimeout(() => {
@@ -44,7 +81,7 @@ function printInPage(innerHtml: string, bodyStyles: string) {
   }, 300);
 }
 
-// ── Shared receipt styles (80 mm thermal) ───────────────────────────────────
+// ── Shared receipt styles ────────────────────────────────────────────────────
 const BODY_STYLE = "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;background:#fff;width:100%;padding:2mm;";
 
 const CSS = `
@@ -68,11 +105,7 @@ const CSS = `
   table.info td.val { text-align: left; }
   hr.div { border: none; border-top: 1px dashed #000; margin: 2mm 0; }
   .barcode-wrap { text-align: center; margin-top: 4mm; }
-  .barcode {
-    font-family: 'Libre Barcode 39 Text', monospace;
-    font-size: 30pt; line-height: 1;
-    white-space: nowrap; letter-spacing: 0; display: block;
-  }
+  .barcode-wrap svg { display: inline-block; }
   .order-num {
     font-size: 10pt; font-weight: bold;
     letter-spacing: 2px; font-family: monospace; text-align: center; margin-top: 1mm;
@@ -85,18 +118,21 @@ export function printBagLabel(order: Order) {
   const paid      = Number(order.paidAmount);
   const remaining = price - paid;
 
-  const priceDisplay = formatCurrencyWith(price, "LBP");
+  const priceDisplay  = formatCurrencyWith(price, "LBP");
   const remainDisplay = remaining > 0
     ? `<div class="remaining">متبقي: ${formatCurrencyWith(remaining, "LBP")}</div>`
     : `<div class="paid">✓ مدفوع بالكامل</div>`;
 
   const createdStr = order.createdAt
-    ? new Intl.DateTimeFormat("ar-LB", { day: "2-digit", month: "2-digit", year: "2-digit", hour: "2-digit", minute: "2-digit", hour12: false }).format(new Date(order.createdAt))
+    ? new Intl.DateTimeFormat("ar-LB", {
+        day: "2-digit", month: "2-digit", year: "2-digit",
+        hour: "2-digit", minute: "2-digit", hour12: false,
+      }).format(new Date(order.createdAt))
     : "---";
 
-  const deliveryStr = order.deliveryDate
-    ? formatDate(order.deliveryDate)
-    : "---";
+  const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
+  const barcodeSvg  = renderBarcodeSvg(order.orderNumber, 45);
+  const widthMm     = getPaperWidthMm();
 
   printInPage(
     `<style>
@@ -111,7 +147,7 @@ export function printBagLabel(order: Order) {
       .remaining { color:#000; font-size:8.5pt; }
       .paid { font-size:8.5pt; }
       .barcode-wrap { text-align:center; margin-top:2mm; }
-      .barcode { font-family:'Libre Barcode 39 Text',monospace; font-size:28pt; line-height:1; display:block; letter-spacing:0; }
+      .barcode-wrap svg { display:inline-block; max-width:100%; }
       .order-num { font-size:8pt; font-family:monospace; text-align:center; letter-spacing:1px; }
     </style>
     <div class="name">${order.customerName || "غير محدد"}</div>
@@ -122,14 +158,13 @@ export function printBagLabel(order: Order) {
       <tr class="price-row"><td class="lbl">السعر</td><td>${priceDisplay}<br>${remainDisplay}</td></tr>
     </table>
     <div class="barcode-wrap">
-      <span class="barcode">*${order.orderNumber}*</span>
-      <div class="order-num">${order.orderNumber}</div>
+      ${barcodeSvg}
     </div>`,
-    "font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;background:#fff;width:72mm;padding:2mm 3mm;",
+    `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;background:#fff;width:${widthMm}mm;padding:2mm 3mm;`,
   );
 }
 
-// ── Order label ──────────────────────────────────────────────────────────────
+// ── Full order label ──────────────────────────────────────────────────────────
 export function printOrderLabel(order: Order) {
   const price     = Number(order.price);
   const paid      = Number(order.paidAmount);
@@ -144,6 +179,8 @@ export function printOrderLabel(order: Order) {
     ? `<tr><td class="lbl">ملاحظات:</td>
            <td class="val" style="font-size:9pt">${order.notes}</td></tr>`
     : "";
+
+  const barcodeSvg = renderBarcodeSvg(order.orderNumber, 50);
 
   printInPage(
     `<style>${CSS}</style>
@@ -164,8 +201,7 @@ export function printOrderLabel(order: Order) {
        ${notesRow}
      </table>
      <div class="barcode-wrap">
-       <span class="barcode">*${order.orderNumber}*</span>
-       <div class="order-num">${order.orderNumber}</div>
+       ${barcodeSvg}
      </div>`,
     BODY_STYLE,
   );
@@ -177,7 +213,8 @@ export function workerBarcode(workerId: number): string {
 }
 
 export function printWorkerBadge(worker: { id: number; name: string; specialty?: string | null }) {
-  const code = workerBarcode(worker.id);
+  const code       = workerBarcode(worker.id);
+  const barcodeSvg = renderBarcodeSvg(code, 50);
 
   printInPage(
     `<style>
@@ -192,7 +229,7 @@ export function printWorkerBadge(worker: { id: number; name: string; specialty?:
      <div class="worker-name">${worker.name}</div>
      <div class="specialty">${worker.specialty || "خياط عام"}</div>
      <div class="barcode-wrap">
-       <span class="barcode">*${code}*</span>
+       ${barcodeSvg}
        <div class="code">${code}</div>
      </div>`,
     BODY_STYLE,

@@ -1,6 +1,7 @@
 import React, { useRef, useEffect } from "react";
 import { useLocation } from "wouter";
 import { useScanOrderBarcode, OrderStatus, useCreatePayment } from "@workspace/api-client-react";
+import { useAuth } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
 import { ScanLine, Search, AlertCircle, Package, User, Clock, Scissors, Coins } from "lucide-react";
@@ -18,6 +19,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, Di
 
 export default function ScanBarcode() {
   const { formatCurrency } = useCurrency();
+  const { user } = useAuth();
   const [barcode, setBarcode] = React.useState("");
   const [scanQuery, setScanQuery] = React.useState("");
   const [paymentDialog, setPaymentDialog] = React.useState<{ open: boolean; orderId: number; maxAmount: number; customerName: string }>({ open: false, orderId: 0, maxAmount: 0, customerName: "" });
@@ -25,6 +27,8 @@ export default function ScanBarcode() {
   const inputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
   const [, navigate] = useLocation();
+  // Track the last order number we auto-transitioned so we don't repeat it
+  const autoReadyRef = useRef<string | null>(null);
 
   const { data: order, isLoading, error, isError } = useScanOrderBarcode(scanQuery, {
     query: {
@@ -35,6 +39,31 @@ export default function ScanBarcode() {
 
   const updateStatus = useUpdateOrderStatus();
   const createPayment = useCreatePayment();
+
+  // Auto-mark order as "ready" when a worker scans an in_progress order
+  useEffect(() => {
+    if (
+      order &&
+      user?.role === "worker" &&
+      order.status === OrderStatus.in_progress &&
+      autoReadyRef.current !== order.orderNumber
+    ) {
+      autoReadyRef.current = order.orderNumber;
+      updateStatus.mutate(
+        { id: order.id, data: { status: OrderStatus.ready } },
+        {
+          onSuccess: () => {
+            toast.success("تم تجهيز الطلبية ✓");
+            queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+            queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+            queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          },
+          onError: () => toast.error("حدث خطأ أثناء تجهيز الطلبية"),
+        }
+      );
+    }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [order, user]);
 
   // Focus input on mount and on any click outside
   useEffect(() => {
