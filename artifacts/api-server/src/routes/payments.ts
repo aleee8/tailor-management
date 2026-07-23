@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { db, paymentsTable, ordersTable } from "@workspace/db";
-import { eq, desc } from "drizzle-orm";
+import { desc, sql } from "drizzle-orm";
+import { eq } from "drizzle-orm";
 import {
   CreatePaymentBody,
   ListOrderPaymentsParams,
@@ -14,17 +15,21 @@ router.post("/payments", async (req, res) => {
     const body = CreatePaymentBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
 
-    const [payment] = await db.insert(paymentsTable).values({
-      ...body.data,
-      amount: String(body.data.amount),
-    }).returning();
+    const amountStr = String(body.data.amount);
 
-    // Update paidAmount on the order
-    const [order] = await db.select().from(ordersTable).where(eq(ordersTable.id, body.data.orderId));
-    if (order) {
-      const newPaid = Number(order.paidAmount) + Number(body.data.amount);
-      await db.update(ordersTable).set({ paidAmount: String(newPaid) }).where(eq(ordersTable.id, body.data.orderId));
-    }
+    const [payment] = await db.transaction(async (tx) => {
+      const [p] = await tx.insert(paymentsTable).values({
+        ...body.data,
+        amount: amountStr,
+      }).returning();
+
+      // Atomic increment — avoids read-modify-write race condition
+      await tx.execute(
+        sql`UPDATE orders SET paid_amount = paid_amount + ${amountStr}::numeric WHERE id = ${body.data.orderId}`
+      );
+
+      return [p];
+    });
 
     res.status(201).json({ ...payment, amount: Number(payment.amount), createdAt: payment.createdAt.toISOString() });
   } catch (err) {

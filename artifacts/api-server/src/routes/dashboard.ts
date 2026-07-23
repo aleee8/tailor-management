@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, ordersTable, customersTable, workersTable, workerHoursTable } from "@workspace/db";
+import { db, ordersTable, customersTable, workersTable, workerHoursTable, paymentsTable } from "@workspace/db";
 import { eq, sql, desc, lt, and } from "drizzle-orm";
 import { GetRecentOrdersQueryParams } from "@workspace/api-zod";
 
@@ -21,10 +21,16 @@ router.get("/dashboard/summary", async (req, res) => {
       })
       .from(ordersTable);
 
+    // Revenue from actual payment dates (payments table), not order creation dates
+    const [payRevenue] = await db
+      .select({
+        revenueToday:     sql<number>`coalesce(sum(${paymentsTable.amount}::numeric) filter (where date(${paymentsTable.createdAt}) = ${todayStr}::date), 0)`,
+        revenueThisMonth: sql<number>`coalesce(sum(${paymentsTable.amount}::numeric) filter (where ${paymentsTable.createdAt} >= ${monthStart}::timestamp), 0)`,
+      })
+      .from(paymentsTable);
+
     const [revenue] = await db
       .select({
-        revenueToday: sql<number>`coalesce(sum(${ordersTable.paidAmount}::numeric) filter (where date(${ordersTable.createdAt}) = ${todayStr}::date), 0)`,
-        revenueThisMonth: sql<number>`coalesce(sum(${ordersTable.paidAmount}::numeric) filter (where ${ordersTable.createdAt} >= ${monthStart}::timestamp), 0)`,
         outstandingDebt: sql<number>`coalesce(sum(${ordersTable.price}::numeric - ${ordersTable.paidAmount}::numeric) filter (where ${ordersTable.price}::numeric > ${ordersTable.paidAmount}::numeric and ${ordersTable.status} != 'delivered'), 0)`,
       })
       .from(ordersTable);
@@ -52,12 +58,12 @@ router.get("/dashboard/summary", async (req, res) => {
       totalInProgress: statusCounts?.totalInProgress ?? 0,
       totalReady: statusCounts?.totalReady ?? 0,
       totalDelivered: statusCounts?.totalDelivered ?? 0,
-      revenueToday: Number(revenue?.revenueToday ?? 0),
-      revenueThisMonth: Number(revenue?.revenueThisMonth ?? 0),
+      revenueToday: Number(payRevenue?.revenueToday ?? 0),
+      revenueThisMonth: Number(payRevenue?.revenueThisMonth ?? 0),
       outstandingDebt: Number(revenue?.outstandingDebt ?? 0),
       overdueCount: overdueCount?.overdueCount ?? 0,
-      profitToday: Number(revenue?.revenueToday ?? 0) - Number(wages?.wagesToday ?? 0),
-      profitThisMonth: Number(revenue?.revenueThisMonth ?? 0) - Number(wages?.wagesThisMonth ?? 0),
+      profitToday: Number(payRevenue?.revenueToday ?? 0) - Number(wages?.wagesToday ?? 0),
+      profitThisMonth: Number(payRevenue?.revenueThisMonth ?? 0) - Number(wages?.wagesThisMonth ?? 0),
     });
   } catch (err) {
     req.log.error({ err }, "Error getting dashboard summary");

@@ -8,7 +8,7 @@ function calcHours(fromTime: string, toTime: string): number {
   const [fh, fm] = fromTime.split(":").map(Number);
   const [th, tm] = toTime.split(":").map(Number);
   let diff = (th * 60 + tm) - (fh * 60 + fm);
-  if (diff <= 0) diff += 24 * 60; // overnight shift
+  if (diff < 0) diff += 24 * 60; // overnight shift — only when to is genuinely earlier than from
   return diff / 60;
 }
 
@@ -64,6 +64,11 @@ router.post("/worker-hours", async (req, res) => {
 
     if (!workerId || !date || !fromTime || !toTime || hourlyRate == null) {
       res.status(400).json({ error: "workerId, date, fromTime, toTime, hourlyRate are required" });
+      return;
+    }
+
+    if (fromTime === toTime) {
+      res.status(400).json({ error: "توقيت البداية والنهاية لا يمكن أن يكونا متطابقين" });
       return;
     }
 

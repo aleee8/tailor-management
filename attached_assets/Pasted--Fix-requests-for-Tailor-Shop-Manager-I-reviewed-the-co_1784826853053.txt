@@ -1,0 +1,130 @@
+# Fix requests for Tailor Shop Manager (نظام إدارة محل الخياطة)
+
+I reviewed the codebase and found the following bugs. Please fix each one exactly as described below. Do not change unrelated code or refactor beyond what's needed to fix these issues.
+
+---
+
+## 1. [CRITICAL — blocks production build] TypeScript error breaks `pnpm run build`
+
+**File:** `artifacts/api-server/src/routes/admin.ts`
+
+**Problem:** The `POST /admin/reset` handler doesn't `return` after calling `res.json(...)` (success path) or `res.status(500).json(...)` (error path). Because `tsconfig.base.json` has `noImplicitReturns: true`, this fails with:
+```
+src/routes/admin.ts(8,29): error TS7030: Not all code paths return a value.
+```
+This makes `pnpm run typecheck` and `pnpm run build` fail right now. `pnpm run dev` still works because it uses esbuild, which doesn't type-check — so this may not have been noticed yet, but it will block any real production build/deploy.
+
+**Fix:** Add `return` before the two response calls at the end of the try/catch:
+```ts
+    res.json({ ok: true });          // change to: return res.json({ ok: true });
+  } catch (err) {
+    req.log.error({ err }, "Error resetting data");
+    res.status(500).json({ error: "فشل حذف البيانات" });   // change to: return res.status(500)...
+  }
+```
+
+---
+
+## 2. [CRITICAL — data integrity] Order numbers can collide, breaking order creation
+
+**File:** `artifacts/api-server/src/routes/orders.ts`, function `generateOrderNumber()`
+
+**Problem:** The next order number is generated as `COUNT(*) FROM orders` + 1 (e.g. `ORD-00001`). `orderNumber` has a UNIQUE constraint in the schema. This breaks in two real scenarios:
+- **Any deletion:** Create orders 1, 2, 3. Delete order 2. Count is now 2, so the next created order computes `ORD-00003` — which already exists. The insert fails with a raw Postgres unique-violation error, surfaced to the user as a generic 500 error.
+- **Concurrency:** Two receptionists on two PCs create an order at the same moment. Both read the same `count(*)` before either insert completes, so both generate the same order number; one insert fails.
+
+**Fix:** Stop deriving the order number from `count(*)`. Use a monotonically increasing, never-reused source instead — for example:
+- Base the order number on the row's own `id` (serial, never reused even after deletes): after inserting the row (which already returns the generated `id`), format `ORD-${String(id).padStart(5, "0")}`. This requires inserting first (letting Postgres assign `id`), then formatting `orderNumber` from that id, OR
+- Use a dedicated Postgres sequence (`CREATE SEQUENCE order_number_seq;`) and call `nextval('order_number_seq')` for each new order, independent of row deletions.
+
+Either approach must guarantee uniqueness even after deletions and under concurrent inserts. Please pick whichever fits the existing schema with the least disruption, and make sure order numbers stay in the `ORD-00001` format used everywhere else (barcodes, scan page, etc.).
+
+---
+
+## 3. [HIGH — wrong financial numbers] Revenue reports use order creation date, not actual payment date
+
+**Files:** `artifacts/api-server/src/routes/dashboard.ts` and `artifacts/api-server/src/routes/reports.ts`
+
+**Problem:** Every revenue/collected figure in the dashboard and reports (`revenueToday`, `revenueThisMonth`, `/reports/daily`, `/reports/financial`, `/reports/orders-trend`, `/reports/top-customers`) is computed by summing `orders.paidAmount`, grouped or filtered by `orders.createdAt` (the date the **order** was placed) — not by the actual date(s) money was collected. There is a separate `payments` table with its own `createdAt` timestamp per payment, and it is never used for these reports.
+
+Practical effect:
+- If an order is created on day 1 with $0 paid, and the customer pays in full on day 30, that payment never shows up as revenue on day 30 — it gets silently attributed back to day 1.
+- "Revenue today" / daily charts can change retroactively after the fact, whenever an old order gets paid off, because the query re-reads the *current* `paidAmount` of orders created on that day, not a historical snapshot.
+- This means the daily/monthly revenue numbers do not represent actual cash collected on those days — which for a shop tracking daily income is the whole point of the report.
+
+**Fix:** Rewrite these queries to aggregate from the `payments` table, using `payments.createdAt` as the date and `payments.amount` as the value (joining to `orders`/`workers`/`customers` only where needed for grouping, e.g. top-customers or worker performance). Specifically:
+- `dashboard.ts`: `revenueToday`, `revenueThisMonth` should sum `payments.amount` where `payments.createdAt` falls in the relevant range.
+- `reports.ts`: `/reports/daily`, `/reports/financial` (totalCollected), `/reports/orders-trend` (collected), `/reports/top-customers` (totalPaid), and `/reports/worker-performance` (collected) should all be based on the `payments` table's dates/amounts instead of `orders.paidAmount`/`orders.createdAt`.
+- `totalRevenue` (based on order `price`) can stay tied to `orders.createdAt` since that reflects order value, not cash collected — but anything labeled "revenue collected today/this month" or similar must reflect actual payment dates.
+
+This is the most involved fix on this list since it touches several endpoints — please double check each one against what it's supposed to represent (order value vs. cash collected) rather than doing a blanket find-and-replace.
+
+---
+
+## 4. [HIGH — payroll error] Identical from/to time in worker hours silently becomes a 24-hour shift
+
+**File:** `artifacts/api-server/src/routes/worker_hours.ts`, function `calcHours()`
+
+**Problem:**
+```ts
+function calcHours(fromTime: string, toTime: string): number {
+  const [fh, fm] = fromTime.split(":").map(Number);
+  const [th, tm] = toTime.split(":").map(Number);
+  let diff = (th * 60 + tm) - (fh * 60 + fm);
+  if (diff <= 0) diff += 24 * 60; // overnight shift
+  return diff / 60;
+}
+```
+If `fromTime === toTime` (e.g. someone leaves a default value unchanged, or mistypes), `diff` is `0`, which gets treated the same as an overnight shift and bumped to `24 * 60` — i.e. a full 24-hour shift is silently recorded and paid. The subsequent check `if (hoursWorked <= 0) { ...400 error... }` never catches this, because by that point `hoursWorked` is `24`, not `≤0`.
+
+**Fix:** Explicitly reject `fromTime === toTime` as invalid input (return a 400 error, e.g. "توقيت البداية والنهاية لا يمكن أن يكونا متطابقين" or similar), and only apply the "add 24h" overnight-shift logic when `toTime` is genuinely earlier than `fromTime` (diff < 0), not when they're equal (diff === 0).
+
+---
+
+## 5. [MEDIUM — security] Weak default passwords for all roles
+
+**File:** `artifacts/api-server/src/routes/auth.ts`
+
+**Problem:** `ADMIN_PASSWORD`, `RECEPTION_PASSWORD`, and `WORKER_PASSWORD` default to the literal strings `"admin"`, `"reception"`, and `"worker"` respectively when the corresponding environment variables aren't set. The server only logs a console warning on startup — it still runs and accepts these trivial passwords.
+
+**Fix:** At minimum, set real values for `ADMIN_PASSWORD`, `RECEPTION_PASSWORD`, and `WORKER_PASSWORD` in Replit Secrets before this app handles real customer/financial data. Ideally, also make the server refuse to start (throw instead of warn) if these aren't set when running in production, so it's impossible to accidentally deploy with the defaults.
+
+---
+
+## 6. [LOW-MEDIUM — hardening] CORS is more permissive than it needs to be
+
+**File:** `artifacts/api-server/src/app.ts`
+
+**Problem:** `app.use(cors({ credentials: true, origin: true }))` reflects back whatever `Origin` header the request sends, with credentials allowed. That's unusually permissive for an app that's meant to run only on a local shop network.
+
+**Fix:** Restrict `origin` to the actual known frontend origin(s) (e.g. read from an env var like `FRONTEND_ORIGIN`) instead of `true`.
+
+---
+
+## 7. [LOW-MEDIUM — data consistency] Payment recording isn't transactional and can race
+
+**File:** `artifacts/api-server/src/routes/payments.ts`, `POST /payments`
+
+**Problem:** Recording a payment does two separate steps: (1) insert into `payments`, (2) read `orders.paidAmount`, add the new amount, and write it back. These aren't wrapped in a transaction, so:
+- If the process errors/crashes between steps 1 and 2, a payment gets recorded but the order's `paidAmount` never updates — they fall out of sync.
+- Two payments submitted for the same order at nearly the same time can race (read-modify-write): both read the same starting `paidAmount`, and whichever write finishes last "wins," silently losing the other payment's contribution to the order's paid total (even though both payment rows exist in the `payments` table).
+
+**Fix:** Wrap both operations in `db.transaction(...)`, and update `paidAmount` atomically in SQL (e.g. `paidAmount = paidAmount + $amount` in the same statement) rather than reading the current value in application code and writing back a computed number.
+
+---
+
+## 8. [LOW — cleanup] Dead code + stale internal docs for an old auth model
+
+**Files:** `artifacts/api-server/src/routes/orders.ts` (the `PATCH /orders/:id` handler) and `.agents/memory/auth-system.md`, `.agents/memory/worker-barcode-portal.md`
+
+**Problem:** `PATCH /orders/:id` has a branch for `if (sessionData?.role === "worker")` that can never actually be reached, because `middleware/auth.ts` doesn't allow the `worker` role to call plain `PATCH /orders/:id` at all anymore (only `/orders/:id/status`, `/orders/:id/assign`, `/orders/:id/price`). This looks like leftover code from an earlier auth design. The `.agents/memory` notes for the auth system and the worker barcode portal also describe that old design (per-worker barcode login, `/worker/:id` portal route) rather than the current three-role (admin/reception/worker) shared-password system that's actually implemented in `routes/auth.ts`.
+
+**Fix:** Remove the unreachable `worker` branch inside `PATCH /orders/:id`. Update `.agents/memory/auth-system.md` and `.agents/memory/worker-barcode-portal.md` to describe the current auth model accurately (or remove them if they're no longer relevant), so future changes aren't made against stale assumptions.
+
+---
+
+### Notes for whoever picks this up
+- Items 1, 2, and 4 are quick, low-risk, and should be fixed first — 1 blocks builds entirely, 2 and 4 directly corrupt data (order numbers / payroll hours) that shop staff will hit in normal use.
+- Item 3 is the highest-value fix for trusting the numbers on the dashboard/reports, but touches the most code — test it against a few real orders with payments made on different days from order creation before shipping.
+- Items 5–7 are good practice hardening, lower urgency for a single-shop local-network deployment but worth doing before wider/public exposure.
+- This review covered the API server (`artifacts/api-server`) only. The frontend (`artifacts/tailor-shop`) hasn't been reviewed yet — happy to do that pass next if useful.

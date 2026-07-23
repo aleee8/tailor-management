@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { db, ordersTable, customersTable, workersTable, workerHoursTable } from "@workspace/db";
+import { db, ordersTable, customersTable, workersTable, workerHoursTable, paymentsTable } from "@workspace/db";
 import { eq, sql, desc, and, gte, lte } from "drizzle-orm";
 import { GetDailyReportQueryParams, GetTopCustomersQueryParams } from "@workspace/api-zod";
 
@@ -17,24 +17,37 @@ router.get("/reports/daily", async (req, res) => {
   try {
     const q = GetDailyReportQueryParams.safeParse(req.query);
     const days = q.success ? (q.data.days ?? 30) : 30;
-    const rows = await db.execute(
-      sql`
-        SELECT
-          date(${ordersTable.createdAt}) as date,
-          count(*)::int as "newOrders",
-          count(*) filter (where ${ordersTable.status} = 'delivered')::int as "deliveredOrders",
-          coalesce(sum(${ordersTable.paidAmount}::numeric), 0) as revenue
-        FROM ${ordersTable}
-        WHERE ${ordersTable.createdAt} >= now() - (${days} || ' days')::interval
-        GROUP BY date(${ordersTable.createdAt})
-        ORDER BY date(${ordersTable.createdAt}) ASC
-      `
-    );
-    res.json(rows.rows.map((r: any) => ({
+
+    // Orders grouped by creation date
+    const orderRows = await db.execute(sql`
+      SELECT
+        date(${ordersTable.createdAt}) as date,
+        count(*)::int as "newOrders",
+        count(*) filter (where ${ordersTable.status} = 'delivered')::int as "deliveredOrders"
+      FROM ${ordersTable}
+      WHERE ${ordersTable.createdAt} >= now() - (${days} || ' days')::interval
+      GROUP BY date(${ordersTable.createdAt})
+      ORDER BY date(${ordersTable.createdAt}) ASC
+    `);
+
+    // Payments grouped by actual payment date (not order date)
+    const payRows = await db.execute(sql`
+      SELECT
+        date(${paymentsTable.createdAt}) as date,
+        coalesce(sum(${paymentsTable.amount}::numeric), 0) as revenue
+      FROM ${paymentsTable}
+      WHERE ${paymentsTable.createdAt} >= now() - (${days} || ' days')::interval
+      GROUP BY date(${paymentsTable.createdAt})
+    `);
+
+    const payMap: Record<string, number> = {};
+    for (const r of payRows.rows as any[]) payMap[String(r.date)] = Number(r.revenue);
+
+    res.json(orderRows.rows.map((r: any) => ({
       date: String(r.date),
       newOrders: Number(r.newOrders),
       deliveredOrders: Number(r.deliveredOrders),
-      revenue: Number(r.revenue),
+      revenue: payMap[String(r.date)] ?? 0,
     })));
   } catch (err) {
     req.log.error({ err }, "Error getting daily report");
@@ -47,16 +60,24 @@ router.get("/reports/financial", async (req, res) => {
   try {
     const { from, to } = req.query as { from?: string; to?: string };
 
+    // Order-level metrics (price/count filtered by order creation date)
     const [orders] = await db
       .select({
-        totalRevenue:   sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
-        totalCollected: sql<number>`coalesce(sum(${ordersTable.paidAmount}::numeric), 0)`,
+        totalRevenue:    sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
         outstandingDebt: sql<number>`coalesce(sum(${ordersTable.price}::numeric - ${ordersTable.paidAmount}::numeric) filter (where ${ordersTable.price}::numeric > ${ordersTable.paidAmount}::numeric and ${ordersTable.status} != 'delivered'), 0)`,
-        totalOrders:    sql<number>`count(*)::int`,
-        deliveredCount: sql<number>`count(*) filter (where ${ordersTable.status} = 'delivered')::int`,
+        totalOrders:     sql<number>`count(*)::int`,
+        deliveredCount:  sql<number>`count(*) filter (where ${ordersTable.status} = 'delivered')::int`,
       })
       .from(ordersTable)
       .where(and(...dateFilter(ordersTable.createdAt, from, to)));
+
+    // Cash collected = sum of payments made on their actual payment date
+    const [collected] = await db
+      .select({
+        totalCollected: sql<number>`coalesce(sum(${paymentsTable.amount}::numeric), 0)`,
+      })
+      .from(paymentsTable)
+      .where(and(...dateFilter(paymentsTable.createdAt, from, to)));
 
     const [wages] = await db
       .select({
@@ -65,7 +86,7 @@ router.get("/reports/financial", async (req, res) => {
       .from(workerHoursTable)
       .where(and(...dateFilter(workerHoursTable.createdAt, from, to)));
 
-    const totalCollected = Number(orders?.totalCollected ?? 0);
+    const totalCollected = Number(collected?.totalCollected ?? 0);
     const totalWages = Number(wages?.totalWages ?? 0);
 
     res.json({
@@ -87,28 +108,43 @@ router.get("/reports/financial", async (req, res) => {
 router.get("/reports/orders-trend", async (req, res) => {
   try {
     const { from, to } = req.query as { from?: string; to?: string };
-    const rows = await db.execute(
-      sql`
-        SELECT
-          date(${ordersTable.createdAt}) as date,
-          count(*)::int as "newOrders",
-          count(*) filter (where ${ordersTable.status} = 'delivered')::int as "deliveredOrders",
-          coalesce(sum(${ordersTable.paidAmount}::numeric), 0) as collected,
-          coalesce(sum(${ordersTable.price}::numeric), 0) as revenue
-        FROM ${ordersTable}
-        WHERE 1=1
-          ${from ? sql`AND date(${ordersTable.createdAt}) >= ${from}::date` : sql``}
-          ${to   ? sql`AND date(${ordersTable.createdAt}) <= ${to}::date`   : sql``}
-        GROUP BY date(${ordersTable.createdAt})
-        ORDER BY date(${ordersTable.createdAt}) ASC
-      `
-    );
-    res.json(rows.rows.map((r: any) => ({
-      date:             String(r.date),
-      newOrders:        Number(r.newOrders),
-      deliveredOrders:  Number(r.deliveredOrders),
-      collected:        Number(r.collected),
-      revenue:          Number(r.revenue),
+
+    // Orders grouped by creation date
+    const orderRows = await db.execute(sql`
+      SELECT
+        date(${ordersTable.createdAt}) as date,
+        count(*)::int as "newOrders",
+        count(*) filter (where ${ordersTable.status} = 'delivered')::int as "deliveredOrders",
+        coalesce(sum(${ordersTable.price}::numeric), 0) as revenue
+      FROM ${ordersTable}
+      WHERE 1=1
+        ${from ? sql`AND date(${ordersTable.createdAt}) >= ${from}::date` : sql``}
+        ${to   ? sql`AND date(${ordersTable.createdAt}) <= ${to}::date`   : sql``}
+      GROUP BY date(${ordersTable.createdAt})
+      ORDER BY date(${ordersTable.createdAt}) ASC
+    `);
+
+    // Payments collected, grouped by actual payment date
+    const payRows = await db.execute(sql`
+      SELECT
+        date(${paymentsTable.createdAt}) as date,
+        coalesce(sum(${paymentsTable.amount}::numeric), 0) as collected
+      FROM ${paymentsTable}
+      WHERE 1=1
+        ${from ? sql`AND date(${paymentsTable.createdAt}) >= ${from}::date` : sql``}
+        ${to   ? sql`AND date(${paymentsTable.createdAt}) <= ${to}::date`   : sql``}
+      GROUP BY date(${paymentsTable.createdAt})
+    `);
+
+    const payMap: Record<string, number> = {};
+    for (const r of payRows.rows as any[]) payMap[String(r.date)] = Number(r.collected);
+
+    res.json(orderRows.rows.map((r: any) => ({
+      date:            String(r.date),
+      newOrders:       Number(r.newOrders),
+      deliveredOrders: Number(r.deliveredOrders),
+      collected:       payMap[String(r.date)] ?? 0,
+      revenue:         Number(r.revenue),
     })));
   } catch (err) {
     req.log.error({ err }, "Error getting orders trend");
@@ -121,15 +157,14 @@ router.get("/reports/worker-performance", async (req, res) => {
   try {
     const { from, to } = req.query as { from?: string; to?: string };
 
-    // Orders per worker in range
+    // Orders per worker in range (filtered by order creation date)
     const orderRows = await db
       .select({
-        workerId:   workersTable.id,
-        workerName: workersTable.name,
+        workerId:    workersTable.id,
+        workerName:  workersTable.name,
         ordersCount: sql<number>`count(${ordersTable.id})::int`,
-        revenue:    sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
-        collected:  sql<number>`coalesce(sum(${ordersTable.paidAmount}::numeric), 0)`,
-        pieces:     sql<number>`coalesce(sum(${ordersTable.piecesCount}), 0)`,
+        revenue:     sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
+        pieces:      sql<number>`coalesce(sum(${ordersTable.piecesCount}), 0)`,
       })
       .from(workersTable)
       .leftJoin(
@@ -143,6 +178,19 @@ router.get("/reports/worker-performance", async (req, res) => {
       .where(eq(workersTable.active, true))
       .groupBy(workersTable.id, workersTable.name)
       .orderBy(desc(sql`count(${ordersTable.id})`));
+
+    // Cash collected per worker — from payments table filtered by payment date
+    const collectedRows = await db.execute(sql`
+      SELECT o.worker_id as "workerId", coalesce(sum(p.amount::numeric), 0) as collected
+      FROM payments p
+      JOIN orders o ON p.order_id = o.id
+      WHERE o.worker_id IS NOT NULL
+        ${from ? sql`AND date(p.created_at) >= ${from}::date` : sql``}
+        ${to   ? sql`AND date(p.created_at) <= ${to}::date`   : sql``}
+      GROUP BY o.worker_id
+    `);
+    const collectedMap: Record<number, number> = {};
+    for (const r of collectedRows.rows as any[]) collectedMap[Number(r.workerId)] = Number(r.collected);
 
     // Wages per worker in range
     const wageRows = await db
@@ -160,18 +208,18 @@ router.get("/reports/worker-performance", async (req, res) => {
     );
 
     res.json(orderRows.map(r => {
-      const wageData = wageMap[r.workerId] ?? { wages: 0, hours: 0 };
-      const collected = Number(r.collected);
+      const collected = collectedMap[r.workerId] ?? 0;
+      const wageData  = wageMap[r.workerId] ?? { wages: 0, hours: 0 };
       return {
-        workerId:   r.workerId,
-        workerName: r.workerName,
+        workerId:    r.workerId,
+        workerName:  r.workerName,
         ordersCount: r.ordersCount,
-        revenue:    Number(r.revenue),
+        revenue:     Number(r.revenue),
         collected,
-        wages:      wageData.wages,
-        hours:      wageData.hours,
-        profit:     collected - wageData.wages,
-        pieces:     Number(r.pieces),
+        wages:       wageData.wages,
+        hours:       wageData.hours,
+        profit:      collected - wageData.wages,
+        pieces:      Number(r.pieces),
       };
     }));
   } catch (err) {
@@ -187,13 +235,13 @@ router.get("/reports/top-customers", async (req, res) => {
     const limit = q.success ? (q.data.limit ?? 10) : 10;
     const { from, to } = req.query as { from?: string; to?: string };
 
+    // Orders per customer (filtered by order creation date)
     const rows = await db
       .select({
         customerId:   customersTable.id,
         customerName: customersTable.name,
         totalOrders:  sql<number>`count(${ordersTable.id})::int`,
         totalSpent:   sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
-        totalPaid:    sql<number>`coalesce(sum(${ordersTable.paidAmount}::numeric), 0)`,
       })
       .from(customersTable)
       .leftJoin(
@@ -208,12 +256,25 @@ router.get("/reports/top-customers", async (req, res) => {
       .orderBy(desc(sql`coalesce(sum(${ordersTable.price}::numeric), 0)`))
       .limit(limit);
 
+    // Actual cash paid per customer — from payments filtered by payment date
+    const paidRows = await db.execute(sql`
+      SELECT o.customer_id as "customerId", coalesce(sum(p.amount::numeric), 0) as "totalPaid"
+      FROM payments p
+      JOIN orders o ON p.order_id = o.id
+      WHERE o.customer_id IS NOT NULL
+        ${from ? sql`AND date(p.created_at) >= ${from}::date` : sql``}
+        ${to   ? sql`AND date(p.created_at) <= ${to}::date`   : sql``}
+      GROUP BY o.customer_id
+    `);
+    const paidMap: Record<number, number> = {};
+    for (const r of paidRows.rows as any[]) paidMap[Number(r.customerId)] = Number(r.totalPaid);
+
     res.json(rows.map(r => ({
       customerId:   r.customerId,
       customerName: r.customerName,
       totalOrders:  r.totalOrders,
       totalSpent:   Number(r.totalSpent),
-      totalPaid:    Number(r.totalPaid),
+      totalPaid:    paidMap[r.customerId] ?? 0,
     })));
   } catch (err) {
     req.log.error({ err }, "Error getting top customers");

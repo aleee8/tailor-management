@@ -27,7 +27,10 @@ app.use(
     },
   }),
 );
-app.use(cors({ credentials: true, origin: true }));
+const allowedOrigin = process.env["FRONTEND_ORIGIN"]
+  ? process.env["FRONTEND_ORIGIN"].split(",").map(o => o.trim())
+  : true; // dev fallback — restrict via FRONTEND_ORIGIN env var in production
+app.use(cors({ credentials: true, origin: allowedOrigin }));
 app.use(cookieParser());
 app.use(express.json());
 app.use(express.urlencoded({ extended: true }));

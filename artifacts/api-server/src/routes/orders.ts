@@ -36,12 +36,6 @@ function mapOrder(o: any, customerName?: string | null, workerName?: string | nu
   };
 }
 
-async function generateOrderNumber(): Promise<string> {
-  const [result] = await db.select({ count: sql<number>`count(*)::int` }).from(ordersTable);
-  const num = (result?.count ?? 0) + 1;
-  return `ORD-${String(num).padStart(5, "0")}`;
-}
-
 // GET /orders
 router.get("/orders", async (req, res) => {
   try {
@@ -85,17 +79,29 @@ router.post("/orders", async (req, res) => {
   try {
     const body = CreateOrderBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input", details: body.error }); return; }
-    const orderNumber = await generateOrderNumber();
     const { price, paidAmount, ...rest } = body.data;
-    const [order] = await db
-      .insert(ordersTable)
-      .values({
-        ...rest,
-        orderNumber,
-        price: price !== undefined ? String(price) : "0",
-        paidAmount: paidAmount !== undefined ? String(paidAmount) : "0",
-      })
-      .returning();
+
+    // Insert first to get the real auto-increment id, then set orderNumber from it.
+    // This avoids count(*)-based collisions on deletions and concurrent inserts.
+    const [order] = await db.transaction(async (tx) => {
+      const tempNum = `ORD-TMP-${Date.now()}-${Math.floor(Math.random() * 1_000_000)}`;
+      const [inserted] = await tx
+        .insert(ordersTable)
+        .values({
+          ...rest,
+          orderNumber: tempNum,
+          price: price !== undefined ? String(price) : "0",
+          paidAmount: paidAmount !== undefined ? String(paidAmount) : "0",
+        })
+        .returning();
+      const orderNumber = `ORD-${String(inserted.id).padStart(5, "0")}`;
+      const [updated] = await tx
+        .update(ordersTable)
+        .set({ orderNumber })
+        .where(eq(ordersTable.id, inserted.id))
+        .returning();
+      return [updated];
+    });
 
     let customerName: string | null = null;
     let customerPhone: string | null = null;
@@ -169,15 +175,6 @@ router.get("/orders/:id", async (req, res) => {
 router.patch("/orders/:id", async (req, res) => {
   try {
     const { id } = UpdateOrderParams.parse(req.params);
-    // Workers may only update status
-    if ((req as any).sessionData?.role === "worker") {
-      const { status } = req.body ?? {};
-      if (!status) { res.status(403).json({ error: "العمال لا يمكنهم تعديل هذا الحقل" }); return; }
-      const [order] = await db.update(ordersTable).set({ status }).where(eq(ordersTable.id, id)).returning();
-      if (!order) { res.status(404).json({ error: "Not found" }); return; }
-      res.json(mapOrder(order, null, null, null));
-      return;
-    }
     const body = UpdateOrderBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
     const { price, paidAmount, ...rest } = body.data;

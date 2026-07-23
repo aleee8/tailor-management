@@ -44,10 +44,10 @@ router.post("/admin/reset", async (req, res) => {
       }
     });
 
-    res.json({ ok: true });
+    return res.json({ ok: true });
   } catch (err) {
     req.log.error({ err }, "Error resetting data");
-    res.status(500).json({ error: "فشل حذف البيانات" });
+    return res.status(500).json({ error: "فشل حذف البيانات" });
   }
 });
 
