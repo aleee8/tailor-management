@@ -62,13 +62,13 @@ export default function ScanBarcode() {
     setBarcode("");
   };
 
-  const handleOpenPayment = (order: NonNullable<typeof order>) => {
-    const remaining = Number(order.price) - Number(order.paidAmount);
+  const handleOpenPayment = (o: NonNullable<typeof order>) => {
+    const remaining = Number(o.price) - Number(o.paidAmount);
     if (remaining <= 0) {
       toast.info("الطلبية مدفوعة بالكامل");
       return;
     }
-    setPaymentDialog({ open: true, orderId: order.id, maxAmount: remaining, customerName: order.customerName || "زبون" });
+    setPaymentDialog({ open: true, orderId: o.id, maxAmount: remaining, customerName: o.customerName || "زبون" });
     setPaymentAmount(remaining.toString());
   };
 

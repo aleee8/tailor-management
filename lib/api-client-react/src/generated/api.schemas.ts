@@ -98,6 +98,8 @@ export interface Order {
   status: OrderStatus;
   /** @nullable */
   deliveryDate?: string | null;
+  /** @nullable */
+  deliveryTime?: string | null;
   price: number;
   paidAmount: number;
   /** @nullable */
@@ -112,6 +114,7 @@ export interface OrderInput {
   /** @minimum 1 */
   piecesCount: number;
   deliveryDate?: string;
+  deliveryTime?: string;
   /** @minimum 0 */
   price: number;
   /** @minimum 0 */
@@ -136,6 +139,7 @@ export interface OrderUpdate {
   piecesCount?: number;
   status?: OrderUpdateStatus;
   deliveryDate?: string;
+  deliveryTime?: string;
   price?: number;
   paidAmount?: number;
   notes?: string;

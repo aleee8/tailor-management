@@ -775,6 +775,8 @@ components:
           enum: [pending, in_progress, ready, delivered]
         deliveryDate:
           type: ["string", "null"]
+        deliveryTime:
+          type: ["string", "null"]
         price:
           type: number
         paidAmount:
@@ -798,6 +800,8 @@ components:
           type: integer
           minimum: 1
         deliveryDate:
+          type: string
+        deliveryTime:
           type: string
         price:
           type: number
@@ -823,6 +827,8 @@ components:
           type: string
           enum: [pending, in_progress, ready, delivered]
         deliveryDate:
+          type: string
+        deliveryTime:
           type: string
         price:
           type: number

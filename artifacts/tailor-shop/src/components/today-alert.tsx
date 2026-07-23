@@ -1,5 +1,5 @@
 import React from "react";
-import { useListOrders, OrderStatus } from "@workspace/api-client-react";
+import { useListOrders, OrderStatus, Order } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
@@ -8,10 +8,10 @@ import { useCurrency } from "@/lib/currency";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
-const UNFINISHED = [OrderStatus.pending, OrderStatus.in_progress];
+const UNFINISHED: OrderStatus[] = [OrderStatus.pending, OrderStatus.in_progress];
 
 /** Shared order card used by both alert dialogs */
-function OrderCard({ order, formatCurrency }: { order: ReturnType<typeof useListOrders>["data"][number]; formatCurrency: (n: number) => string }) {
+function OrderCard({ order, formatCurrency }: { order: Order; formatCurrency: (n: number) => string }) {
   return (
     <Card className="border-current/20">
       <CardContent className="p-4 space-y-2">

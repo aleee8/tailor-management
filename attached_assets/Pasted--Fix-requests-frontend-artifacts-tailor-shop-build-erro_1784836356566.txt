@@ -1,0 +1,81 @@
+# Fix requests — frontend (artifacts/tailor-shop) build errors
+
+Running `pnpm run typecheck` now gets past the API server (previous fixes confirmed working) but fails on the frontend package with the errors below. Please fix each one exactly as described. Do not change unrelated code.
+
+---
+
+## 1. [HIGH — broken feature, not just a type error] "Delivery time" field is silently dropped and never actually saved
+
+**What's happening:** The order form has a real, fully-built "delivery time" input (next to "delivery date"), and it's displayed everywhere an order shows up (order list, order details, scanned-order view, today's-alerts popup). But it doesn't actually work:
+
+- The database (`lib/db/src/schema/orders.ts`) has a real `deliveryTime` column.
+- The API server's response mapper (`artifacts/api-server/src/routes/orders.ts`, `mapOrder()`) does include `deliveryTime` when sending an order back.
+- **But** the API contract that everything else is generated from — `lib/api-spec/openapi.yaml` — never defines a `deliveryTime` field, anywhere. Only `deliveryDate` exists there.
+- Because of that, the generated request-validation schemas (`lib/api-zod/src/generated/api.ts` — `CreateOrderBody` and `UpdateOrderBody`) don't have a `deliveryTime` field either.
+- Since the API server validates incoming create/update requests against those generated schemas (which silently strip unrecognized fields rather than erroring), **any `deliveryTime` value a user types into the form is silently discarded before it ever reaches the database** — on both order creation and order editing.
+- The generated frontend types (`lib/api-client-react/src/generated/api.schemas.ts` — `Order`, `OrderInput`/`UpdateOrderBody` equivalents) also don't include `deliveryTime`, which is why `tsc` reports it as an unknown property in `src/pages/orders.tsx`, `src/pages/reception.tsx`, `src/pages/worker-desk.tsx`, and `src/components/today-alert.tsx`.
+
+**Net effect for the shop:** staff can type a delivery time into the order form, it appears to save, but it's quietly thrown away and will always come back empty. The feature has never actually worked.
+
+**Fix:** Add `deliveryTime` to the API contract everywhere it's missing, then regenerate the derived files:
+1. `lib/api-spec/openapi.yaml` — add a `deliveryTime` string property (nullable, same style as `deliveryDate`) to the Order schema, the create-order request body schema, and the update-order request body schema.
+2. Regenerate `lib/api-zod` and `lib/api-client-react` from the updated OpenAPI spec (there should be an existing codegen script for this — check `package.json` in those two packages for a `generate` script).
+3. Confirm the frontend type errors listed above (about `deliveryTime` not existing on `Order`/`OrderInput`) disappear after regeneration.
+4. Test end-to-end: create an order with a delivery time set, confirm it's actually returned on the next fetch (not null).
+
+---
+
+## 2. [MEDIUM] Type mismatch in `src/components/today-alert.tsx` around order status
+
+**File:** `artifacts/tailor-shop/src/components/today-alert.tsx`
+
+**Errors:**
+```
+src/components/today-alert.tsx(14,97): error TS2537: Type 'unknown' has no matching index signature for type 'number'.
+src/components/today-alert.tsx(27,47): error TS7053: Element implicitly has an 'any' type ... Record<OrderStatus, string>
+src/components/today-alert.tsx(28,14): error TS7053: Element implicitly has an 'any' type ... Record<OrderStatus, string>
+src/components/today-alert.tsx(91,60): error TS2345: Argument of type 'OrderStatus' is not assignable to parameter of type '"pending" | "in_progress"'.
+src/components/today-alert.tsx(144,27): error TS2345: same as above
+```
+
+**Root cause:**
+- Line 14 derives the order-card prop type like this: `order: ReturnType<typeof useListOrders>["data"][number]`. This pattern is fragile — outside the actual hook call site, TypeScript can't always resolve `["data"]` to a proper array type, so indexing it with `[number]` fails ("no index signature for type 'number'"). That failure then cascades: `order.status` ends up typed as `unknown`/`any` instead of the real `OrderStatus` union, which is why indexing `STATUS_COLORS[order.status]` and `STATUS_ARABIC[order.status]` (both typed as `Record<OrderStatus, string>`) fails at lines 27–28.
+- Separately, line 11: `const UNFINISHED = [OrderStatus.pending, OrderStatus.in_progress];` has no explicit type annotation, so TypeScript infers the narrowest possible array type (just those two literal values) instead of `OrderStatus[]`. That's why `.includes(o.status as OrderStatus)` at lines 91 and 144 fails — the array's inferred type is too narrow to accept the full `OrderStatus` union.
+
+**Fix:**
+- Import the `Order` type directly from `@workspace/api-client-react` and use it for the `OrderCard` component's `order` prop instead of deriving it via `ReturnType<typeof useListOrders>["data"][number]`.
+- Add an explicit type annotation to the array: `const UNFINISHED: OrderStatus[] = [OrderStatus.pending, OrderStatus.in_progress];`
+
+---
+
+## 3. [MEDIUM] Self-referential type annotation in `src/pages/scan.tsx`
+
+**File:** `artifacts/tailor-shop/src/pages/scan.tsx`, line 65
+
+**Error:**
+```
+src/pages/scan.tsx(65,30): error TS2502: 'order' is referenced directly or indirectly in its own type annotation.
+```
+
+**Root cause:** The file already has a variable named `order` in scope from the scan hook (line 29: `const { data: order, ... } = useScanOrderBarcode(scanQuery, ...)`). Further down, there's a function whose *parameter* is also named `order`, and its type annotation tries to reference the outer `order` variable via `typeof order`:
+```ts
+const handleOpenPayment = (order: NonNullable<typeof order>) => {
+```
+Because the parameter shares the same name as the variable it's trying to reference, `typeof order` resolves to the parameter being declared, not the outer one — a circular reference.
+
+**Fix:** Rename the parameter so it doesn't shadow the outer `order`, e.g.:
+```ts
+const handleOpenPayment = (o: NonNullable<typeof order>) => {
+  const remaining = Number(o.price) - Number(o.paidAmount);
+  ...
+  setPaymentDialog({ open: true, orderId: o.id, maxAmount: remaining, customerName: o.customerName || "زبون" });
+  ...
+};
+```
+(Update the body of the function to use the new parameter name.) Alternatively, import the proper `Order` type (or whatever type `useScanOrderBarcode`'s data resolves to) directly and use that instead of the `typeof` trick — same idea as the fix in issue #2.
+
+---
+
+### Notes for whoever picks this up
+- Issue #1 is the important one — it's an actual broken feature affecting real shop data, not just a type-checker complaint. Issues #2 and #3 are type-safety/build issues only; the app likely "works" in the browser today for those two (Vite's dev server doesn't type-check), but `pnpm run build` will keep failing until they're fixed too.
+- After all three are fixed, please re-run `pnpm run typecheck` from the project root and confirm it passes cleanly with no errors in any package before considering this done.
