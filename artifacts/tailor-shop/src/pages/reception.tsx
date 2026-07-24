@@ -19,7 +19,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2 } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency, USD_TO_LBP } from "@/lib/currency";
@@ -27,7 +27,7 @@ import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
-import { printBagLabel } from "@/components/print-label";
+import { printBagLabel, printOrderLabel } from "@/components/print-label";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
@@ -101,9 +101,18 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
           </div>
           <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
         </div>
-        <Badge variant="outline" className={STATUS_COLORS[order.status]}>
-          {STATUS_ARABIC[order.status]}
-        </Badge>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            className="text-muted-foreground hover:text-foreground p-1 rounded"
+            title="طباعة"
+            onClick={() => printOrderLabel(order as any)}
+          >
+            <Printer className="w-4 h-4" />
+          </button>
+          <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+            {STATUS_ARABIC[order.status]}
+          </Badge>
+        </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span>{order.piecesCount} قطعة</span>
@@ -451,9 +460,18 @@ export default function Reception() {
                       </div>
                     )}
                   </div>
-                  <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
-                    {STATUS_ARABIC[order.status]}
-                  </Badge>
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      title="طباعة"
+                      onClick={() => printOrderLabel(order as any)}
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+                      {STATUS_ARABIC[order.status]}
+                    </Badge>
+                  </div>
                 </div>
                 <StatusButtons
                   order={order}
