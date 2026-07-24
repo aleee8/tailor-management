@@ -34,7 +34,7 @@ function renderBarcodeSvg(value: string, height = 50): string {
     height,
     displayValue: true,
     fontSize: 13,
-    margin: 0,
+    margin: 10,   // quiet zone required for scanner lock-on — never set to 0
     background: "#ffffff",
     lineColor: "#000000",
   });
