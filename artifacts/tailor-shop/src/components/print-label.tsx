@@ -29,7 +29,7 @@ export function setPaperWidthMm(mm: 58 | 80): void {
 function renderBarcodeSvg(value: string, height = 50): string {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   JsBarcode(svg as unknown as HTMLElement, value, {
-    format: "CODE39",
+    format: "CODE128",
     width: 2,
     height,
     displayValue: true,
