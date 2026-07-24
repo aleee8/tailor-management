@@ -1,0 +1,298 @@
+# Complete replacement — printing & barcode system (final version)
+
+You've made several rounds of changes to the printer code, so instead of another patch, **replace the entire contents** of `artifacts/tailor-shop/src/components/print-label.tsx` with the exact file below. This is the complete, final version — it includes everything discussed so far in one place:
+
+- Real Code 39 barcodes generated with JsBarcode (not a font)
+- Configurable paper width (58mm / 80mm), saved in localStorage
+- Correct, valid page-size CSS that measures real content height (fixes the "tiny blank paper" bug — the old code used the invalid CSS value `size: 80mm auto`, which browsers silently ignore, causing print preview to fall back to some tiny default page)
+
+Make sure `jsbarcode` is in `artifacts/tailor-shop/package.json` dependencies (`pnpm add jsbarcode --filter @workspace/tailor-shop` if it isn't already).
+
+---
+
+## Full file: `artifacts/tailor-shop/src/components/print-label.tsx`
+
+```tsx
+import JsBarcode from "jsbarcode";
+import { Order } from "@workspace/api-client-react";
+import { formatDate } from "@/lib/utils";
+import { formatCurrencyWith } from "@/lib/currency";
+
+// ── Paper width preference (stored in localStorage) ─────────────────────────
+const PAPER_WIDTH_KEY = "tailor_paper_width_mm";
+
+export function getPaperWidthMm(): 58 | 80 {
+  try {
+    const v = localStorage.getItem(PAPER_WIDTH_KEY);
+    if (v === "58") return 58;
+    if (v === "80") return 80;
+  } catch {
+    /* localStorage unavailable — fall through to default */
+  }
+  return 80; // default: 80mm (most common thermal receipt printer)
+}
+
+export function setPaperWidthMm(mm: 58 | 80): void {
+  try {
+    localStorage.setItem(PAPER_WIDTH_KEY, String(mm));
+  } catch {
+    /* ignore — non-fatal if localStorage is unavailable */
+  }
+}
+
+// ── Real SVG barcode (Code 39) ───────────────────────────────────────────────
+function renderBarcodeSvg(value: string, height = 50): string {
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  JsBarcode(svg as unknown as HTMLElement, value, {
+    format: "CODE39",
+    width: 2,
+    height,
+    displayValue: true,
+    fontSize: 13,
+    margin: 0,
+    background: "#ffffff",
+    lineColor: "#000000",
+  });
+  return svg.outerHTML;
+}
+
+// ── Print engine ─────────────────────────────────────────────────────────────
+// Renders content off-screen first so we can measure its real height, then
+// sets an explicit, valid @page size (width + height) before printing.
+// NOTE: `size: <width>mm auto` is NOT valid CSS — @page size only accepts
+// the single keyword `auto`, or one/two explicit length values. Mixing a
+// length with the literal word `auto` gets silently ignored by the browser,
+// which then falls back to some other default page size — this was the
+// cause of previous "tiny blank paper" print issues. Always pass two
+// explicit lengths here.
+function printInPage(innerHtml: string, bodyStyles: string) {
+  document.getElementById("__print_root__")?.remove();
+  document.getElementById("__print_media__")?.remove();
+
+  const widthMm = getPaperWidthMm();
+
+  const root = document.createElement("div");
+  root.id = "__print_root__";
+  root.dir = "rtl";
+  root.lang = "ar";
+  root.style.cssText = bodyStyles;
+  root.innerHTML = innerHtml;
+  document.body.appendChild(root);
+
+  // Measure the real rendered height now that it's in the DOM, then
+  // convert px -> mm (96px = 1in = 25.4mm), with a small safety margin.
+  const heightPx = root.scrollHeight;
+  const heightMm = Math.ceil((heightPx / 96) * 25.4) + 5;
+
+  const style = document.createElement("style");
+  style.id = "__print_media__";
+  style.textContent = `
+    @media print {
+      @page {
+        size: ${widthMm}mm ${heightMm}mm;
+        margin: 0;
+      }
+      body > *:not(#__print_root__) {
+        display: none !important;
+      }
+      #__print_root__ {
+        display: block !important;
+        width: 100% !important;
+        visibility: visible !important;
+      }
+    }
+  `;
+  document.head.appendChild(style);
+
+  // Wait one tick for layout/paint before opening the print dialog.
+  setTimeout(() => {
+    window.print();
+    setTimeout(() => {
+      root.remove();
+      style.remove();
+    }, 1000);
+  }, 300);
+}
+
+// ── Shared receipt styles ────────────────────────────────────────────────────
+const BODY_STYLE =
+  "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;background:#fff;width:100%;padding:2mm;";
+
+const CSS = `
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  .shop-name {
+    text-align: center; font-size: 15pt; font-weight: bold;
+    border-bottom: 2px solid #000; padding-bottom: 2mm; margin-bottom: 2mm;
+  }
+  .sub { text-align: center; font-size: 8.5pt; margin-bottom: 3mm; }
+  .customer-box {
+    text-align: center; font-size: 14pt; font-weight: bold;
+    border: 2px solid #000; padding: 2mm; margin-bottom: 3mm;
+  }
+  table.info { width: 100%; border-collapse: collapse; font-size: 10pt; }
+  table.info td {
+    padding: 1.5mm 1mm; border-bottom: 1px dotted #999; vertical-align: middle;
+  }
+  table.info td.lbl {
+    font-weight: bold; white-space: nowrap; text-align: right; width: 42%;
+  }
+  table.info td.val { text-align: left; }
+  hr.div { border: none; border-top: 1px dashed #000; margin: 2mm 0; }
+  .barcode-wrap { text-align: center; margin-top: 4mm; }
+  .barcode-wrap svg { display: inline-block; }
+  .order-num {
+    font-size: 10pt; font-weight: bold;
+    letter-spacing: 2px; font-family: monospace; text-align: center; margin-top: 1mm;
+  }
+`;
+
+// ── Compact bag label (auto-print on new order) ──────────────────────────────
+export function printBagLabel(order: Order) {
+  const price = Number(order.price);
+  const paid = Number(order.paidAmount);
+  const remaining = price - paid;
+
+  const priceDisplay = formatCurrencyWith(price, "LBP");
+  const remainDisplay =
+    remaining > 0
+      ? `<div class="remaining">متبقي: ${formatCurrencyWith(remaining, "LBP")}</div>`
+      : `<div class="paid">✓ مدفوع بالكامل</div>`;
+
+  const createdStr = order.createdAt
+    ? new Intl.DateTimeFormat("ar-LB", {
+        day: "2-digit",
+        month: "2-digit",
+        year: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
+      }).format(new Date(order.createdAt))
+    : "---";
+
+  const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
+  const barcodeSvg = renderBarcodeSvg(order.orderNumber, 45);
+  const widthMm = getPaperWidthMm();
+
+  printInPage(
+    `<style>
+      * { box-sizing:border-box; margin:0; padding:0; }
+      body { direction:rtl; }
+      .name { font-size:16pt; font-weight:bold; text-align:center; border:2px solid #000; padding:1.5mm 2mm; margin-bottom:2mm; }
+      table { width:100%; border-collapse:collapse; font-size:9.5pt; }
+      td { padding:1mm 1.5mm; }
+      td.lbl { font-weight:bold; white-space:nowrap; width:38%; border-left:1px solid #ccc; }
+      tr { border-bottom:1px dotted #aaa; }
+      .price-row td { font-size:10.5pt; font-weight:bold; }
+      .remaining { color:#000; font-size:8.5pt; }
+      .paid { font-size:8.5pt; }
+      .barcode-wrap { text-align:center; margin-top:2mm; }
+      .barcode-wrap svg { display:inline-block; max-width:100%; }
+      .order-num { font-size:8pt; font-family:monospace; text-align:center; letter-spacing:1px; }
+    </style>
+    <div class="name">${order.customerName || "غير محدد"}</div>
+    <table>
+      <tr><td class="lbl">عدد القطع</td><td>${order.piecesCount} قطع</td></tr>
+      <tr><td class="lbl">الاستلام</td><td>${createdStr}</td></tr>
+      <tr><td class="lbl">التسليم</td><td>${deliveryStr}</td></tr>
+      <tr class="price-row"><td class="lbl">السعر</td><td>${priceDisplay}<br>${remainDisplay}</td></tr>
+    </table>
+    <div class="barcode-wrap">
+      ${barcodeSvg}
+    </div>`,
+    `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;background:#fff;width:${widthMm}mm;padding:2mm 3mm;`,
+  );
+}
+
+// ── Full order label ──────────────────────────────────────────────────────────
+export function printOrderLabel(order: Order) {
+  const price = Number(order.price);
+  const paid = Number(order.paidAmount);
+  const remaining = price - paid;
+
+  const debtRow =
+    remaining > 0
+      ? `<tr><td class="lbl" style="font-weight:bold">المتبقي:</td>
+             <td class="val"  style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
+      : `<tr><td class="lbl">الحالة:</td><td class="val">✓ مدفوع</td></tr>`;
+
+  const notesRow = order.notes
+    ? `<tr><td class="lbl">ملاحظات:</td>
+           <td class="val" style="font-size:9pt">${order.notes}</td></tr>`
+    : "";
+
+  const barcodeSvg = renderBarcodeSvg(order.orderNumber, 50);
+
+  printInPage(
+    `<style>${CSS}</style>
+     <div class="shop-name">محل الخياطة</div>
+     <div class="sub">وصل استلام طلبية</div>
+     <div class="customer-box">${order.customerName || "غير محدد"}</div>
+     <table class="info">
+       <tr><td class="lbl">رقم الطلبية:</td>
+           <td class="val" style="font-family:monospace;font-weight:bold">${order.orderNumber}</td></tr>
+       <tr><td class="lbl">عدد القطع:</td>  <td class="val">${order.piecesCount} قطع</td></tr>
+       <tr><td class="lbl">لون الكيس:</td>  <td class="val">${order.bagColor || "---"}</td></tr>
+       <tr><td class="lbl">العامل:</td>      <td class="val">${order.workerName || "---"}</td></tr>
+       <tr><td class="lbl">موعد التسليم:</td><td class="val">${formatDate(order.deliveryDate)}</td></tr>
+       <tr><td colspan="2"><hr class="div"/></td></tr>
+       <tr><td class="lbl">المبلغ الكلي:</td><td class="val">${price.toFixed(0)}</td></tr>
+       <tr><td class="lbl">المدفوع:</td>     <td class="val">${paid.toFixed(0)}</td></tr>
+       ${debtRow}
+       ${notesRow}
+     </table>
+     <div class="barcode-wrap">
+       ${barcodeSvg}
+     </div>`,
+    BODY_STYLE,
+  );
+}
+
+// ── Worker barcode ───────────────────────────────────────────────────────────
+export function workerBarcode(workerId: number): string {
+  return `WRK-${String(workerId).padStart(3, "0")}`;
+}
+
+export function printWorkerBadge(worker: { id: number; name: string; specialty?: string | null }) {
+  const code = workerBarcode(worker.id);
+  const barcodeSvg = renderBarcodeSvg(code, 50);
+
+  printInPage(
+    `<style>
+       ${CSS}
+       .worker-name { text-align:center; font-size:18pt; font-weight:bold; margin:3mm 0 1mm; }
+       .specialty   { text-align:center; font-size:10pt; margin-bottom:3mm; }
+       .code        { font-size:10pt; font-weight:bold; letter-spacing:3px;
+                      font-family:monospace; text-align:center; }
+     </style>
+     <div class="shop-name">محل الخياطة</div>
+     <div class="sub">بطاقة عامل</div>
+     <div class="worker-name">${worker.name}</div>
+     <div class="specialty">${worker.specialty || "خياط عام"}</div>
+     <div class="barcode-wrap">
+       ${barcodeSvg}
+       <div class="code">${code}</div>
+     </div>`,
+    BODY_STYLE,
+  );
+}
+
+/** Kept for backward compat */
+export function PrintLabel(_props: { order: unknown }) {
+  return null;
+}
+```
+
+---
+
+## After replacing the file, please also confirm these two things stayed intact elsewhere (from earlier fixes, not part of this file):
+
+1. **The paper-width picker in the sidebar** — a button/setting that lets the shop tap between 80mm and 58mm, calling `setPaperWidthMm(58)` or `setPaperWidthMm(80)`. If this got lost in a previous edit, re-add it — it should just call the `setPaperWidthMm` function exported from this file.
+2. **The auto-ready-on-scan feature in `worker-desk.tsx`** — unrelated to printing, but from a separate fix — please don't touch that file as part of this change.
+
+---
+
+### Testing checklist for whoever picks this up
+- [ ] Print a bag label, order receipt, and worker badge — confirm the **print preview itself** (not just the final paper) shows the full content, correctly sized, not blank or cut off
+- [ ] Test at both 80mm and 58mm paper width settings
+- [ ] Confirm the barcode is a real image (bars), not styled text
+- [ ] Run `pnpm run typecheck` and confirm it's still clean

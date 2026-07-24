@@ -11,19 +11,24 @@ export function getPaperWidthMm(): 58 | 80 {
     const v = localStorage.getItem(PAPER_WIDTH_KEY);
     if (v === "58") return 58;
     if (v === "80") return 80;
-  } catch {}
+  } catch {
+    /* localStorage unavailable — fall through to default */
+  }
   return 80; // default: 80mm (most common thermal receipt printer)
 }
 
 export function setPaperWidthMm(mm: 58 | 80): void {
-  try { localStorage.setItem(PAPER_WIDTH_KEY, String(mm)); } catch {}
+  try {
+    localStorage.setItem(PAPER_WIDTH_KEY, String(mm));
+  } catch {
+    /* ignore — non-fatal if localStorage is unavailable */
+  }
 }
 
 // ── Real SVG barcode (Code 39) ───────────────────────────────────────────────
 function renderBarcodeSvg(value: string, height = 50): string {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  JsBarcode(svg as any, value, {
+  JsBarcode(svg as unknown as HTMLElement, value, {
     format: "CODE39",
     width: 2,
     height,
@@ -37,18 +42,39 @@ function renderBarcodeSvg(value: string, height = 50): string {
 }
 
 // ── Print engine ─────────────────────────────────────────────────────────────
+// Renders content off-screen first so we can measure its real height, then
+// sets an explicit, valid @page size (width + height) before printing.
+// NOTE: `size: <width>mm auto` is NOT valid CSS — @page size only accepts
+// the single keyword `auto`, or one/two explicit length values. Mixing a
+// length with the literal word `auto` gets silently ignored by the browser,
+// which then falls back to some other default page size — this was the
+// cause of previous "tiny blank paper" print issues. Always pass two
+// explicit lengths here.
 function printInPage(innerHtml: string, bodyStyles: string) {
   document.getElementById("__print_root__")?.remove();
   document.getElementById("__print_media__")?.remove();
 
   const widthMm = getPaperWidthMm();
 
+  const root = document.createElement("div");
+  root.id = "__print_root__";
+  root.dir = "rtl";
+  root.lang = "ar";
+  root.style.cssText = bodyStyles;
+  root.innerHTML = innerHtml;
+  document.body.appendChild(root);
+
+  // Measure the real rendered height now that it's in the DOM, then
+  // convert px -> mm (96px = 1in = 25.4mm), with a small safety margin.
+  const heightPx = root.scrollHeight;
+  const heightMm = Math.ceil((heightPx / 96) * 25.4) + 5;
+
   const style = document.createElement("style");
   style.id = "__print_media__";
   style.textContent = `
     @media print {
       @page {
-        size: ${widthMm}mm auto;
+        size: ${widthMm}mm ${heightMm}mm;
         margin: 0;
       }
       body > *:not(#__print_root__) {
@@ -63,15 +89,7 @@ function printInPage(innerHtml: string, bodyStyles: string) {
   `;
   document.head.appendChild(style);
 
-  const root = document.createElement("div");
-  root.id = "__print_root__";
-  root.dir = "rtl";
-  root.lang = "ar";
-  root.style.cssText = bodyStyles;
-  root.innerHTML = innerHtml;
-  document.body.appendChild(root);
-
-  // Wait for any pending layout/render before printing
+  // Wait one tick for layout/paint before opening the print dialog.
   setTimeout(() => {
     window.print();
     setTimeout(() => {
@@ -82,7 +100,8 @@ function printInPage(innerHtml: string, bodyStyles: string) {
 }
 
 // ── Shared receipt styles ────────────────────────────────────────────────────
-const BODY_STYLE = "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;background:#fff;width:100%;padding:2mm;";
+const BODY_STYLE =
+  "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;background:#fff;width:100%;padding:2mm;";
 
 const CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -114,25 +133,30 @@ const CSS = `
 
 // ── Compact bag label (auto-print on new order) ──────────────────────────────
 export function printBagLabel(order: Order) {
-  const price     = Number(order.price);
-  const paid      = Number(order.paidAmount);
+  const price = Number(order.price);
+  const paid = Number(order.paidAmount);
   const remaining = price - paid;
 
-  const priceDisplay  = formatCurrencyWith(price, "LBP");
-  const remainDisplay = remaining > 0
-    ? `<div class="remaining">متبقي: ${formatCurrencyWith(remaining, "LBP")}</div>`
-    : `<div class="paid">✓ مدفوع بالكامل</div>`;
+  const priceDisplay = formatCurrencyWith(price, "LBP");
+  const remainDisplay =
+    remaining > 0
+      ? `<div class="remaining">متبقي: ${formatCurrencyWith(remaining, "LBP")}</div>`
+      : `<div class="paid">✓ مدفوع بالكامل</div>`;
 
   const createdStr = order.createdAt
     ? new Intl.DateTimeFormat("ar-LB", {
-        day: "2-digit", month: "2-digit", year: "2-digit",
-        hour: "2-digit", minute: "2-digit", hour12: false,
+        day: "2-digit",
+        month: "2-digit",
+        year: "2-digit",
+        hour: "2-digit",
+        minute: "2-digit",
+        hour12: false,
       }).format(new Date(order.createdAt))
     : "---";
 
   const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
-  const barcodeSvg  = renderBarcodeSvg(order.orderNumber, 45);
-  const widthMm     = getPaperWidthMm();
+  const barcodeSvg = renderBarcodeSvg(order.orderNumber, 45);
+  const widthMm = getPaperWidthMm();
 
   printInPage(
     `<style>
@@ -166,14 +190,15 @@ export function printBagLabel(order: Order) {
 
 // ── Full order label ──────────────────────────────────────────────────────────
 export function printOrderLabel(order: Order) {
-  const price     = Number(order.price);
-  const paid      = Number(order.paidAmount);
+  const price = Number(order.price);
+  const paid = Number(order.paidAmount);
   const remaining = price - paid;
 
-  const debtRow = remaining > 0
-    ? `<tr><td class="lbl" style="font-weight:bold">المتبقي:</td>
-           <td class="val"  style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
-    : `<tr><td class="lbl">الحالة:</td><td class="val">✓ مدفوع</td></tr>`;
+  const debtRow =
+    remaining > 0
+      ? `<tr><td class="lbl" style="font-weight:bold">المتبقي:</td>
+             <td class="val"  style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
+      : `<tr><td class="lbl">الحالة:</td><td class="val">✓ مدفوع</td></tr>`;
 
   const notesRow = order.notes
     ? `<tr><td class="lbl">ملاحظات:</td>
@@ -213,7 +238,7 @@ export function workerBarcode(workerId: number): string {
 }
 
 export function printWorkerBadge(worker: { id: number; name: string; specialty?: string | null }) {
-  const code       = workerBarcode(worker.id);
+  const code = workerBarcode(worker.id);
   const barcodeSvg = renderBarcodeSvg(code, 50);
 
   printInPage(
