@@ -12,16 +12,16 @@ export function getPaperWidthMm(): 58 | 80 {
     if (v === "58") return 58;
     if (v === "80") return 80;
   } catch {
-    /* localStorage unavailable — fall through to default */
+    /* localStorage unavailable */
   }
-  return 80; // default: 80mm (most common thermal receipt printer)
+  return 80;
 }
 
 export function setPaperWidthMm(mm: 58 | 80): void {
   try {
     localStorage.setItem(PAPER_WIDTH_KEY, String(mm));
   } catch {
-    /* ignore — non-fatal if localStorage is unavailable */
+    /* ignore */
   }
 }
 
@@ -42,66 +42,70 @@ function renderBarcodeSvg(value: string, height = 50): string {
 }
 
 // ── Print engine ─────────────────────────────────────────────────────────────
-// Renders content off-screen first so we can measure its real height, then
-// sets an explicit, valid @page size (width + height) before printing.
-// NOTE: `size: <width>mm auto` is NOT valid CSS — @page size only accepts
-// the single keyword `auto`, or one/two explicit length values. Mixing a
-// length with the literal word `auto` gets silently ignored by the browser,
-// which then falls back to some other default page size — this was the
-// cause of previous "tiny blank paper" print issues. Always pass two
-// explicit lengths here.
-function printInPage(innerHtml: string, bodyStyles: string) {
-  document.getElementById("__print_root__")?.remove();
-  document.getElementById("__print_media__")?.remove();
-
+// Opens a dedicated popup window so the content renders in a clean document
+// with no interference from the main app's CSS or React. @page size uses a
+// fixed width and "auto" height so the browser fits the page to the content —
+// this is the correct way to get thermal-receipt-style variable-length prints.
+function printInPage(innerHtml: string, inlineBodyCss: string) {
   const widthMm = getPaperWidthMm();
 
-  const root = document.createElement("div");
-  root.id = "__print_root__";
-  root.dir = "rtl";
-  root.lang = "ar";
-  root.style.cssText = bodyStyles;
-  root.innerHTML = innerHtml;
-  document.body.appendChild(root);
+  const win = window.open("", "_blank", `width=500,height=700`);
+  if (!win) {
+    // Popup was blocked — fall back to alert so the user knows
+    alert("يرجى السماح بالنوافذ المنبثقة لهذا الموقع لتشغيل الطباعة.");
+    return;
+  }
 
-  // Measure the real rendered height now that it's in the DOM, then
-  // convert px -> mm (96px = 1in = 25.4mm), with a small safety margin.
-  const heightPx = root.scrollHeight;
-  const heightMm = Math.ceil((heightPx / 96) * 25.4) + 5;
+  win.document.write(`<!DOCTYPE html>
+<html dir="rtl" lang="ar">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  @page {
+    /* One explicit length for width; height:auto lets browser fit to content */
+    size: ${widthMm}mm auto;
+    margin: 0;
+  }
+  html { margin: 0; padding: 0; }
+  body {
+    margin: 0;
+    padding: 0;
+    background: #fff;
+    ${inlineBodyCss}
+  }
+</style>
+</head>
+<body>
+${innerHtml}
+</body>
+</html>`);
 
-  const style = document.createElement("style");
-  style.id = "__print_media__";
-  style.textContent = `
-    @media print {
-      @page {
-        size: ${widthMm}mm ${heightMm}mm;
-        margin: 0;
-      }
-      body > *:not(#__print_root__) {
-        display: none !important;
-      }
-      #__print_root__ {
-        display: block !important;
-        width: 100% !important;
-        visibility: visible !important;
-      }
-    }
-  `;
-  document.head.appendChild(style);
+  win.document.close();
+  win.focus();
 
-  // Wait one tick for layout/paint before opening the print dialog.
+  // Print after fonts/images have had a moment to load
+  win.onload = () => {
+    win.print();
+    // Give the print dialog time to open before closing the window
+    win.addEventListener("afterprint", () => win.close());
+    // Safety fallback: close after 30 s even if afterprint never fires
+    setTimeout(() => { if (!win.closed) win.close(); }, 30_000);
+  };
+
+  // Fallback if onload already fired (document was cached / instant)
   setTimeout(() => {
-    window.print();
-    setTimeout(() => {
-      root.remove();
-      style.remove();
-    }, 1000);
-  }, 300);
+    if (win.document.readyState === "complete" && !win.closed) {
+      win.print();
+      win.addEventListener("afterprint", () => win.close());
+      setTimeout(() => { if (!win.closed) win.close(); }, 30_000);
+    }
+  }, 800);
 }
 
 // ── Shared receipt styles ────────────────────────────────────────────────────
-const BODY_STYLE =
-  "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;background:#fff;width:100%;padding:2mm;";
+const BODY_CSS =
+  "font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;width:100%;padding:2mm;";
 
 const CSS = `
   * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -124,7 +128,7 @@ const CSS = `
   table.info td.val { text-align: left; }
   hr.div { border: none; border-top: 1px dashed #000; margin: 2mm 0; }
   .barcode-wrap { text-align: center; margin-top: 4mm; }
-  .barcode-wrap svg { display: inline-block; }
+  .barcode-wrap svg { display: inline-block; max-width: 100%; }
   .order-num {
     font-size: 10pt; font-weight: bold;
     letter-spacing: 2px; font-family: monospace; text-align: center; margin-top: 1mm;
@@ -161,7 +165,6 @@ export function printBagLabel(order: Order) {
   printInPage(
     `<style>
       * { box-sizing:border-box; margin:0; padding:0; }
-      body { direction:rtl; }
       .name { font-size:16pt; font-weight:bold; text-align:center; border:2px solid #000; padding:1.5mm 2mm; margin-bottom:2mm; }
       table { width:100%; border-collapse:collapse; font-size:9.5pt; }
       td { padding:1mm 1.5mm; }
@@ -172,7 +175,6 @@ export function printBagLabel(order: Order) {
       .paid { font-size:8.5pt; }
       .barcode-wrap { text-align:center; margin-top:2mm; }
       .barcode-wrap svg { display:inline-block; max-width:100%; }
-      .order-num { font-size:8pt; font-family:monospace; text-align:center; letter-spacing:1px; }
     </style>
     <div class="name">${order.customerName || "غير محدد"}</div>
     <table>
@@ -181,10 +183,8 @@ export function printBagLabel(order: Order) {
       <tr><td class="lbl">التسليم</td><td>${deliveryStr}</td></tr>
       <tr class="price-row"><td class="lbl">السعر</td><td>${priceDisplay}<br>${remainDisplay}</td></tr>
     </table>
-    <div class="barcode-wrap">
-      ${barcodeSvg}
-    </div>`,
-    `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;background:#fff;width:${widthMm}mm;padding:2mm 3mm;`,
+    <div class="barcode-wrap">${barcodeSvg}</div>`,
+    `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
 }
 
@@ -197,7 +197,7 @@ export function printOrderLabel(order: Order) {
   const debtRow =
     remaining > 0
       ? `<tr><td class="lbl" style="font-weight:bold">المتبقي:</td>
-             <td class="val"  style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
+             <td class="val" style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
       : `<tr><td class="lbl">الحالة:</td><td class="val">✓ مدفوع</td></tr>`;
 
   const notesRow = order.notes
@@ -225,10 +225,8 @@ export function printOrderLabel(order: Order) {
        ${debtRow}
        ${notesRow}
      </table>
-     <div class="barcode-wrap">
-       ${barcodeSvg}
-     </div>`,
-    BODY_STYLE,
+     <div class="barcode-wrap">${barcodeSvg}</div>`,
+    BODY_CSS,
   );
 }
 
@@ -257,7 +255,7 @@ export function printWorkerBadge(worker: { id: number; name: string; specialty?:
        ${barcodeSvg}
        <div class="code">${code}</div>
      </div>`,
-    BODY_STYLE,
+    BODY_CSS,
   );
 }
 
