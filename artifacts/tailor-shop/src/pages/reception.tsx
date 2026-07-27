@@ -28,6 +28,7 @@ import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { printBagLabel, printOrderLabel } from "@/components/print-label";
+import { AssignmentHistorySection } from "@/components/assignment-history";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
@@ -152,6 +153,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
         </Select>
         {assigning === order.id && <Loader2 className="w-4 h-4 animate-spin shrink-0" />}
       </div>
+      <AssignmentHistorySection orderId={order.id} />
       <StatusButtons order={order} isPending={isPending} onStatus={onStatus} onClose={onClose} />
     </div>
   );
