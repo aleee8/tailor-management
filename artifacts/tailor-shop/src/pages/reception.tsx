@@ -414,7 +414,25 @@ export default function Reception() {
                       <span className="font-mono">{order.orderNumber}</span>
                       <span>{order.piecesCount} قطعة</span>
                       {order.bagColor && <span>كيس {order.bagColor}</span>}
-                      {order.workerName && <span>العامل: {order.workerName}</span>}
+                      <span className="flex items-center gap-1">
+                      <HardHat className="w-3 h-3 shrink-0" />
+                      <Select
+                        value={order.workerId ? String(order.workerId) : "none"}
+                        onValueChange={v => handleAssign(order.id, v === "none" ? null : parseInt(v))}
+                        disabled={assigning === order.id}
+                      >
+                        <SelectTrigger className="h-6 text-xs border-0 shadow-none p-0 gap-1 bg-transparent focus:ring-0 min-w-[80px]">
+                          <SelectValue placeholder="— بدون عامل —" />
+                        </SelectTrigger>
+                        <SelectContent>
+                          <SelectItem value="none">— بدون عامل —</SelectItem>
+                          {workers.filter(w => w.active !== false).map(w => (
+                            <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      {assigning === order.id && <Loader2 className="w-3 h-3 animate-spin" />}
+                    </span>
                     </div>
                     {order.deliveryDate && (
                       <div className="flex items-center gap-1 text-xs text-muted-foreground">
