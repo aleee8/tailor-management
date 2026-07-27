@@ -199,7 +199,7 @@ export default function Orders() {
   };
 
   const handlePrint = (order: Order) => {
-    printOrderLabel(order);
+    setPrintChoiceOrder(order);
   };
 
   const handleDeleteOrder = (orderId: number) => {

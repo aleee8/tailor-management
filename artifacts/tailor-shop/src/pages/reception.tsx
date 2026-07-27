@@ -81,7 +81,7 @@ function StatusButtons({ order, isPending, onStatus, onClose }: {
   );
 }
 
-function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose }: {
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint }: {
   order: AnyOrder;
   workers: Worker[];
   formatCurrency: (n: number) => string;
@@ -90,6 +90,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
   onAssign: (orderId: number, workerId: number | null) => void;
   onStatus: (status: OrderStatus) => void;
   onClose?: () => void;
+  onPrint?: (order: AnyOrder) => void;
 }) {
   return (
     <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
@@ -105,7 +106,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
           <button
             className="text-muted-foreground hover:text-foreground p-1 rounded"
             title="طباعة"
-            onClick={() => printOrderLabel(order as any)}
+            onClick={() => onPrint?.(order)}
           >
             <Printer className="w-4 h-4" />
           </button>
@@ -185,6 +186,7 @@ export default function Reception() {
   const createCustomer = useCreateCustomer();
 
   const [open, setOpen] = useState(false);
+  const [printChoiceOrder, setPrintChoiceOrder] = useState<AnyOrder | null>(null);
   const [editingPrice, setEditingPrice] = useState<PriceEdit | null>(null);
   const [savingPrice, setSavingPrice]   = useState(false);
   const [form, setForm] = useState({
@@ -319,8 +321,7 @@ export default function Reception() {
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", currency: form.currency, deliveryDate: "", deliveryTime: "", notes: "" });
       setOpen(false);
-      // Auto-print bag label
-      printBagLabel(newOrder);
+      setPrintChoiceOrder(newOrder as AnyOrder);
     } catch {
       toast.error("حدث خطأ");
     }
@@ -464,7 +465,7 @@ export default function Reception() {
                     <button
                       className="text-muted-foreground hover:text-foreground p-1 rounded"
                       title="طباعة"
-                      onClick={() => printOrderLabel(order as any)}
+                      onClick={() => setPrintChoiceOrder(order as AnyOrder)}
                     >
                       <Printer className="w-4 h-4" />
                     </button>
@@ -510,6 +511,7 @@ export default function Reception() {
               onAssign={handleAssign}
               onStatus={status => { changeStatus(scannedOrder.id, status); if (status === OrderStatus.delivered) closeScanDialog(); }}
               onClose={closeScanDialog}
+              onPrint={setPrintChoiceOrder}
             />
           )}
 
@@ -527,6 +529,7 @@ export default function Reception() {
                   assigning={assigning}
                   onAssign={handleAssign}
                   onStatus={status => changeStatus(order.id, status)}
+                  onPrint={setPrintChoiceOrder}
                 />
               ))}
             </div>
@@ -638,6 +641,39 @@ export default function Reception() {
             </Button>
             <Button variant="outline" onClick={() => setOpen(false)}>إلغاء</Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Print choice dialog ── */}
+      <Dialog open={!!printChoiceOrder} onOpenChange={open => { if (!open) setPrintChoiceOrder(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-center">طباعة الطلبية</DialogTitle>
+          </DialogHeader>
+          <p className="text-center text-sm text-muted-foreground -mt-1 mb-2">
+            {printChoiceOrder?.customerName || "زبون غير محدد"}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              onClick={() => { if (printChoiceOrder) printOrderLabel(printChoiceOrder as any); }}
+            >
+              <Printer className="w-8 h-8 text-primary" />
+              <span className="font-semibold text-sm">نسخة الزبون</span>
+              <span className="text-xs text-muted-foreground text-center">اسم • استلام • تسليم • سعر • باركود</span>
+            </button>
+            <button
+              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              onClick={() => { if (printChoiceOrder) printBagLabel(printChoiceOrder as any); }}
+            >
+              <Package className="w-8 h-8 text-primary" />
+              <span className="font-semibold text-sm">بطاقة الكيس</span>
+              <span className="text-xs text-muted-foreground text-center">اسم • قطع • تسليم • مبلغ • متبقي</span>
+            </button>
+          </div>
+          <Button variant="ghost" className="w-full mt-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+            تخطي
+          </Button>
         </DialogContent>
       </Dialog>
     </div>
