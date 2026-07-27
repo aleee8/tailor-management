@@ -10,9 +10,12 @@ interface Props {
 export function AssignmentHistorySection({ orderId }: Props) {
   const [open, setOpen] = React.useState(false);
 
-  const { data: history = [], isLoading } = useGetOrderAssignmentHistory(orderId, {
+  const { data, isLoading } = useGetOrderAssignmentHistory(orderId, {
     query: { enabled: open } as any,
   });
+  // Guard: customFetch may return a non-array if the response body is unexpected
+  // (e.g. a proxied error string). Always normalise to array before rendering.
+  const history = Array.isArray(data) ? data : [];
 
   const fmt = (iso: string) =>
     new Intl.DateTimeFormat("ar-LB", {
