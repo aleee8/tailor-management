@@ -259,6 +259,118 @@ export function printWorkerBadge(worker: { id: number; name: string; specialty?:
   );
 }
 
+// ── Tafseel (custom tailoring) full receipt ───────────────────────────────────
+export type TafseelPrintData = {
+  customerName?: string | null;
+  type: string;
+  quantity: number;
+  deadline?: string | null;
+  measurements?: {
+    chest?: string; shoulder?: string; waist?: string; hip?: string;
+    length?: string; sleeve?: string; neck?: string; inseam?: string;
+    thigh?: string; extra?: string;
+  };
+  status?: string;
+  price?: number;
+  paidAmount?: number;
+  notes?: string | null;
+  createdAt?: string;
+};
+
+const MEASURE_LABELS: [string, string][] = [
+  ["chest",    "الصدر"],
+  ["shoulder", "الكتف"],
+  ["waist",    "الخصر"],
+  ["hip",      "الورك"],
+  ["length",   "الطول"],
+  ["sleeve",   "الكم"],
+  ["neck",     "الرقبة"],
+  ["inseam",   "الداخل"],
+  ["thigh",    "الفخذ"],
+  ["extra",    "ملاحظة قياسات"],
+];
+
+const STATUS_AR: Record<string, string> = {
+  pending: "قيد الانتظار", in_progress: "قيد العمل",
+  ready: "جاهز", delivered: "تم التسليم",
+};
+
+export function printTafseelOrder(order: TafseelPrintData) {
+  const widthMm = getPaperWidthMm();
+  const price     = Number(order.price ?? 0);
+  const paid      = Number(order.paidAmount ?? 0);
+  const remaining = price - paid;
+
+  const createdStr = order.createdAt
+    ? new Intl.DateTimeFormat("ar-LB", { day: "2-digit", month: "2-digit", year: "2-digit" })
+        .format(new Date(order.createdAt))
+    : "---";
+
+  const deadlineStr = order.deadline
+    ? new Intl.DateTimeFormat("ar-LB", { day: "numeric", month: "long", year: "numeric" })
+        .format(new Date(order.deadline))
+    : "---";
+
+  // Build measurements rows
+  const mRows = MEASURE_LABELS
+    .map(([key, label]) => {
+      const val = (order.measurements as any)?.[key];
+      return val ? `<tr><td class="lbl">${label}:</td><td class="val">${val} سم</td></tr>` : "";
+    })
+    .filter(Boolean)
+    .join("");
+
+  const hasMeasurements = mRows.length > 0;
+
+  const priceSection = price > 0 ? `
+    <tr><td colspan="2"><hr class="div"/></td></tr>
+    <tr><td class="lbl">المبلغ الكلي:</td><td class="val">${price.toFixed(0)}</td></tr>
+    <tr><td class="lbl">المدفوع:</td><td class="val">${paid.toFixed(0)}</td></tr>
+    ${remaining > 0
+      ? `<tr><td class="lbl" style="font-weight:bold">المتبقي:</td><td class="val" style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
+      : `<tr><td class="lbl">الحالة:</td><td class="val">✓ مدفوع</td></tr>`}
+  ` : "";
+
+  const notesRow = order.notes
+    ? `<tr><td colspan="2" style="padding-top:2mm;font-size:9pt;border-top:1px dashed #999">${order.notes}</td></tr>`
+    : "";
+
+  printInPage(
+    `<style>
+      ${CSS}
+      .meas-section { margin-top: 3mm; }
+      .meas-title {
+        font-size: 9pt; font-weight: bold; text-align: center;
+        border-top: 2px solid #000; border-bottom: 1px solid #000;
+        padding: 1mm 0; margin-bottom: 1mm; letter-spacing: 1px;
+      }
+    </style>
+    <div class="shop-name">محل الخياطة</div>
+    <div class="sub">بطاقة تفصيل</div>
+    <div class="customer-box">${order.customerName || "— زبون غير محدد —"}</div>
+
+    <table class="info">
+      <tr><td class="lbl">النوع:</td>
+          <td class="val" style="font-weight:bold;font-size:12pt">${order.type}</td></tr>
+      <tr><td class="lbl">العدد:</td>      <td class="val">${order.quantity} قطعة</td></tr>
+      <tr><td class="lbl">تاريخ الاستلام:</td><td class="val">${createdStr}</td></tr>
+      <tr><td class="lbl">موعد التسليم:</td><td class="val" style="font-weight:bold">${deadlineStr}</td></tr>
+      ${order.status ? `<tr><td class="lbl">الحالة:</td><td class="val">${STATUS_AR[order.status] ?? order.status}</td></tr>` : ""}
+      ${priceSection}
+      ${notesRow}
+    </table>
+
+    ${hasMeasurements ? `
+    <div class="meas-section">
+      <div class="meas-title">◈ القياسات ◈</div>
+      <table class="info">
+        ${mRows}
+      </table>
+    </div>` : ""}`,
+    `font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
+  );
+}
+
 /** Kept for backward compat */
 export function PrintLabel(_props: { order: unknown }) {
   return null;

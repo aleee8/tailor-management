@@ -15,8 +15,9 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Loader2, Plus, Scissors, User, CalendarDays, Pencil, Trash2,
-  ChevronDown, ChevronUp, Ruler, Search, Phone,
+  ChevronDown, ChevronUp, Ruler, Search, Phone, Printer,
 } from "lucide-react";
+import { printTafseelOrder } from "@/components/print-label";
 import { useQuery, useMutation } from "@tanstack/react-query";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
@@ -384,6 +385,11 @@ export default function Tafseel() {
                     {STATUS_ARABIC[order.status]}
                   </Badge>
                   <div className="flex gap-1">
+                    <button
+                      className="p-1 rounded text-muted-foreground hover:text-foreground"
+                      title="طباعة"
+                      onClick={() => printTafseelOrder(order)}
+                    ><Printer className="w-3.5 h-3.5" /></button>
                     <button
                       className="p-1 rounded text-muted-foreground hover:text-foreground"
                       onClick={() => openEdit(order)}
