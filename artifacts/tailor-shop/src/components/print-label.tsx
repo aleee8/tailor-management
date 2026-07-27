@@ -295,12 +295,13 @@ const STATUS_AR: Record<string, string> = {
   ready: "جاهز", delivered: "تم التسليم",
 };
 
-// Helper: one info row — label bold on the right, value on the left, both on same line
+// Helper: two-line row — label (small, bold) on top, value (larger) below.
+// Nothing ever overflows horizontally; works on any paper width.
 function infoRow(label: string, value: string, bold = false): string {
   return `
     <div class="irow${bold ? " ibold" : ""}">
-      <span class="ilbl">${label}:</span>
-      <span class="ival">${value}</span>
+      <div class="ilbl">${label}:</div>
+      <div class="ival">${value}</div>
     </div>`;
 }
 
@@ -358,16 +359,21 @@ export function printTafseelOrder(order: TafseelPrintData) {
         text-align: center; font-size: 14pt; font-weight: bold;
         border: 2px solid #000; padding: 2mm; margin-bottom: 3mm;
       }
-      /* Flex rows: label sticks to right, value sticks to left */
+      /* Stacked rows: label line then value line — nothing ever wraps horizontally */
       .irow {
-        display: flex; flex-direction: row-reverse;
-        justify-content: space-between; align-items: baseline;
-        border-bottom: 1px dotted #999; padding: 1.5mm 0;
-        font-size: 10pt; gap: 2mm;
+        border-bottom: 1px dotted #999;
+        padding: 1mm 0 0.5mm;
       }
-      .ibold .ilbl, .ibold .ival { font-weight: bold; }
-      .ilbl { font-weight: bold; white-space: nowrap; text-align: right; flex-shrink: 0; }
-      .ival { text-align: left; flex-shrink: 1; word-break: break-word; }
+      .ilbl {
+        font-size: 8pt; font-weight: bold; color: #555;
+        text-align: right; line-height: 1.3;
+      }
+      .ival {
+        font-size: 11pt; text-align: right;
+        line-height: 1.4; padding-bottom: 0.5mm;
+        word-break: break-word;
+      }
+      .ibold .ival { font-weight: bold; }
       .irow.big-type .ival { font-size: 13pt; font-weight: bold; }
       hr.hdiv { border: none; border-top: 1px dashed #000; margin: 2mm 0; }
       .meas-title {
