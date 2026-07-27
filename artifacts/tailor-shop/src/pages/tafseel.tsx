@@ -1,6 +1,6 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useListCustomers } from "@workspace/api-client-react";
+import { useListCustomers, useCreateCustomer, getListCustomersQueryKey } from "@workspace/api-client-react";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
 import { formatDate } from "@/lib/utils";
@@ -15,7 +15,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/u
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
   Loader2, Plus, Scissors, User, CalendarDays, Pencil, Trash2,
-  ChevronDown, ChevronUp, Ruler,
+  ChevronDown, ChevronUp, Ruler, Search, Phone,
 } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 
@@ -79,18 +79,27 @@ const API = {
 
 const QUERY_KEY = ["tafseel"];
 
-// ── Empty form state ──────────────────────────────────────────────────────────
-function emptyForm() {
+// ── Form state ────────────────────────────────────────────────────────────────
+type FormState = {
+  customerQuery: string;    // what the user typed
+  customerId: string;       // "" = new customer, otherwise existing id
+  newCustomerPhone: string; // phone only shown when creating new customer
+  type: string;
+  quantity: string;
+  deadline: string;
+  price: string;
+  paidAmount: string;
+  notes: string;
+  status: string;
+  measurements: Measurements;
+};
+
+function emptyForm(): FormState {
   return {
-    customerId: "" as string,
-    type: "",
-    quantity: "1",
-    deadline: "",
-    price: "",
-    paidAmount: "",
-    notes: "",
-    status: "pending",
-    measurements: {} as Measurements,
+    customerQuery: "", customerId: "", newCustomerPhone: "",
+    type: "", quantity: "1", deadline: "",
+    price: "", paidAmount: "", notes: "", status: "pending",
+    measurements: {},
   };
 }
 
@@ -106,15 +115,25 @@ export default function Tafseel() {
   });
 
   const { data: customers = [] } = useListCustomers({}, { query: { staleTime: 60_000 } as any });
+  const createCustomer = useCreateCustomer();
 
   const createMut = useMutation({
     mutationFn: API.create,
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: QUERY_KEY }); toast.success("تمت إضافة طلبية التفصيل"); setDialogOpen(false); },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      toast.success("تمت إضافة طلبية التفصيل");
+      setDialogOpen(false);
+    },
     onError: () => toast.error("حدث خطأ عند الحفظ"),
   });
   const updateMut = useMutation({
     mutationFn: ({ id, body }: { id: number; body: object }) => API.update(id, body),
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: QUERY_KEY }); toast.success("تم التحديث"); setDialogOpen(false); setEditingId(null); },
+    onSuccess: () => {
+      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      toast.success("تم التحديث");
+      setDialogOpen(false);
+      setEditingId(null);
+    },
     onError: () => toast.error("حدث خطأ عند التحديث"),
   });
   const deleteMut = useMutation({
@@ -123,11 +142,22 @@ export default function Tafseel() {
     onError: () => toast.error("حدث خطأ عند الحذف"),
   });
 
-  const [dialogOpen, setDialogOpen] = useState(false);
-  const [editingId, setEditingId] = useState<number | null>(null);
-  const [form, setForm] = useState(emptyForm());
-  const [expandedId, setExpandedId] = useState<number | null>(null);
-  const [filterStatus, setFilterStatus] = useState<string>("all");
+  const [dialogOpen, setDialogOpen]       = useState(false);
+  const [editingId, setEditingId]         = useState<number | null>(null);
+  const [form, setForm]                   = useState<FormState>(emptyForm());
+  const [expandedId, setExpandedId]       = useState<number | null>(null);
+  const [filterStatus, setFilterStatus]   = useState<string>("all");
+  const [search, setSearch]               = useState("");
+  const [customerDropOpen, setCustomerDropOpen] = useState(false);
+  const customerInputRef = useRef<HTMLInputElement>(null);
+
+  // Derived: is this a new (not-yet-existing) customer?
+  const isNewCustomer = form.customerQuery.trim() !== "" && form.customerId === "";
+
+  // Filtered customer suggestions for the dropdown
+  const customerSuggestions = customers.filter(c =>
+    c.name.toLowerCase().includes(form.customerQuery.toLowerCase())
+  );
 
   function openNew() {
     setEditingId(null);
@@ -138,7 +168,9 @@ export default function Tafseel() {
   function openEdit(o: TafseelOrder) {
     setEditingId(o.id);
     setForm({
+      customerQuery: o.customerName ?? "",
       customerId: o.customerId ? String(o.customerId) : "",
+      newCustomerPhone: "",
       type: o.type,
       quantity: String(o.quantity),
       deadline: o.deadline ?? "",
@@ -155,10 +187,9 @@ export default function Tafseel() {
     setForm(f => ({ ...f, measurements: { ...f.measurements, [key]: val } }));
   }
 
-  function handleSubmit(e: React.FormEvent) {
-    e.preventDefault();
+  function doCreate(customerId?: number) {
     const body = {
-      customerId: form.customerId ? parseInt(form.customerId) : null,
+      customerId: customerId ?? (form.customerId ? parseInt(form.customerId) : null),
       type: form.type.trim(),
       quantity: parseInt(form.quantity) || 1,
       deadline: form.deadline || null,
@@ -168,18 +199,93 @@ export default function Tafseel() {
       status: form.status,
       measurements: form.measurements,
     };
-    if (editingId != null) {
-      updateMut.mutate({ id: editingId, body });
-    } else {
-      createMut.mutate(body);
-    }
+    createMut.mutate(body);
   }
 
-  const isPending = createMut.isPending || updateMut.isPending;
+  function doUpdate() {
+    const body = {
+      customerId: form.customerId ? parseInt(form.customerId) : null,
+      customerName: form.customerId ? undefined : (form.customerQuery.trim() || null),
+      type: form.type.trim(),
+      quantity: parseInt(form.quantity) || 1,
+      deadline: form.deadline || null,
+      price: parseFloat(form.price) || 0,
+      paidAmount: parseFloat(form.paidAmount) || 0,
+      notes: form.notes || null,
+      status: form.status,
+      measurements: form.measurements,
+    };
+    updateMut.mutate({ id: editingId!, body });
+  }
 
-  const filtered = filterStatus === "all"
-    ? orders
-    : orders.filter(o => o.status === filterStatus);
+  function handleSubmit(e: React.FormEvent) {
+    e.preventDefault();
+    if (!form.type.trim()) { toast.error("يرجى إدخال النوع"); return; }
+
+    if (editingId != null) {
+      // If editing and customerQuery changed to a new name, create customer first
+      if (isNewCustomer) {
+        createCustomer.mutate(
+          { data: { name: form.customerQuery.trim(), phone: form.newCustomerPhone.trim() || undefined } },
+          {
+            onSuccess: (c) => {
+              queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+              setForm(f => ({ ...f, customerId: String(c.id), newCustomerPhone: "" }));
+              updateMut.mutate({
+                id: editingId!,
+                body: {
+                  customerId: c.id,
+                  type: form.type.trim(),
+                  quantity: parseInt(form.quantity) || 1,
+                  deadline: form.deadline || null,
+                  price: parseFloat(form.price) || 0,
+                  paidAmount: parseFloat(form.paidAmount) || 0,
+                  notes: form.notes || null,
+                  status: form.status,
+                  measurements: form.measurements,
+                },
+              });
+            },
+            onError: () => toast.error("حدث خطأ أثناء إضافة الزبون"),
+          }
+        );
+        return;
+      }
+      doUpdate();
+      return;
+    }
+
+    // Creating new order
+    if (isNewCustomer) {
+      createCustomer.mutate(
+        { data: { name: form.customerQuery.trim(), phone: form.newCustomerPhone.trim() || undefined } },
+        {
+          onSuccess: (c) => {
+            toast.success(`تمت إضافة الزبون "${c.name}"`);
+            queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+            doCreate(c.id);
+          },
+          onError: () => toast.error("حدث خطأ أثناء إضافة الزبون"),
+        }
+      );
+      return;
+    }
+    doCreate();
+  }
+
+  const isPending = createMut.isPending || updateMut.isPending || createCustomer.isPending;
+
+  // Search + status filter
+  const searchLower = search.trim().toLowerCase();
+  const filtered = orders.filter(o => {
+    if (filterStatus !== "all" && o.status !== filterStatus) return false;
+    if (!searchLower) return true;
+    return (
+      (o.customerName ?? "").toLowerCase().includes(searchLower) ||
+      o.type.toLowerCase().includes(searchLower) ||
+      (o.notes ?? "").toLowerCase().includes(searchLower)
+    );
+  });
 
   return (
     <div className="p-4 md:p-6 max-w-2xl mx-auto space-y-4" dir="rtl">
@@ -195,6 +301,17 @@ export default function Tafseel() {
         </Button>
       </div>
 
+      {/* Search bar */}
+      <div className="relative">
+        <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+        <Input
+          className="pr-9"
+          placeholder="بحث بالاسم أو النوع أو الملاحظات…"
+          value={search}
+          onChange={e => setSearch(e.target.value)}
+        />
+      </div>
+
       {/* Status filter */}
       <div className="flex gap-2 flex-wrap">
         {["all", ...STATUSES].map(s => (
@@ -208,7 +325,9 @@ export default function Tafseel() {
             }`}
           >
             {s === "all" ? "الكل" : STATUS_ARABIC[s]}
-            {s !== "all" && <span className="mr-1 opacity-70">({orders.filter(o => o.status === s).length})</span>}
+            {s !== "all" && (
+              <span className="mr-1 opacity-70">({orders.filter(o => o.status === s).length})</span>
+            )}
           </button>
         ))}
       </div>
@@ -222,9 +341,11 @@ export default function Tafseel() {
 
       {/* Empty */}
       {!isLoading && filtered.length === 0 && (
-        <Card><CardContent className="py-12 text-center text-muted-foreground">
-          لا توجد طلبيات تفصيل{filterStatus !== "all" ? " بهذه الحالة" : " بعد"}
-        </CardContent></Card>
+        <Card>
+          <CardContent className="py-12 text-center text-muted-foreground">
+            {search ? `لا توجد نتائج لـ "${search}"` : "لا توجد طلبيات تفصيل بعد"}
+          </CardContent>
+        </Card>
       )}
 
       {/* Cards */}
@@ -235,7 +356,6 @@ export default function Tafseel() {
         return (
           <Card key={order.id}>
             <CardContent className="p-4 space-y-2">
-              {/* Top row */}
               <div className="flex items-start gap-2">
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
@@ -280,9 +400,7 @@ export default function Tafseel() {
               <div className="flex gap-1.5 flex-wrap pt-1">
                 {STATUSES.filter(s => s !== order.status).map(s => (
                   <Button
-                    key={s}
-                    size="sm"
-                    variant="outline"
+                    key={s} size="sm" variant="outline"
                     className="h-7 text-xs px-2.5"
                     disabled={updateMut.isPending}
                     onClick={() => updateMut.mutate({ id: order.id, body: { status: s } })}
@@ -339,24 +457,86 @@ export default function Tafseel() {
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-4 pt-1">
-            {/* Customer */}
+
+            {/* ── Customer with inline-create ─────────────────────────── */}
             <div className="space-y-1.5">
               <Label>الزبون</Label>
-              <Select
-                value={form.customerId || "none"}
-                onValueChange={v => setForm(f => ({ ...f, customerId: v === "none" ? "" : v }))}
-              >
-                <SelectTrigger>
-                  <SelectValue placeholder="اختر الزبون" />
-                </SelectTrigger>
-                <SelectContent>
-                  <SelectItem value="none">— بدون زبون —</SelectItem>
-                  {customers.map(c => (
-                    <SelectItem key={c.id} value={String(c.id)}>{c.name}</SelectItem>
-                  ))}
-                </SelectContent>
-              </Select>
+              <div className="relative">
+                <User className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground pointer-events-none" />
+                <Input
+                  ref={customerInputRef}
+                  className="pr-9"
+                  placeholder="ابحث أو أدخل اسم زبون جديد…"
+                  value={form.customerQuery}
+                  autoComplete="off"
+                  onChange={e => {
+                    setForm(f => ({ ...f, customerQuery: e.target.value, customerId: "" }));
+                    setCustomerDropOpen(true);
+                  }}
+                  onFocus={() => setCustomerDropOpen(true)}
+                />
+                {customerDropOpen && form.customerQuery.trim() !== "" && (
+                  <div className="absolute z-50 mt-1 w-full rounded-md border bg-popover shadow-md">
+                    {customerSuggestions.length === 0 && (
+                      <p className="text-xs text-muted-foreground px-3 py-2">لا يوجد زبون بهذا الاسم</p>
+                    )}
+                    {customerSuggestions.slice(0, 6).map(c => (
+                      <button
+                        type="button"
+                        key={c.id}
+                        className="w-full text-right px-3 py-2 text-sm hover:bg-accent flex items-center gap-2"
+                        onClick={() => {
+                          setForm(f => ({ ...f, customerQuery: c.name, customerId: String(c.id), newCustomerPhone: "" }));
+                          setCustomerDropOpen(false);
+                        }}
+                      >
+                        <User className="w-3.5 h-3.5 text-muted-foreground shrink-0" />
+                        <span>{c.name}</span>
+                        {c.phone && <span className="text-xs text-muted-foreground mr-auto">{c.phone}</span>}
+                      </button>
+                    ))}
+                    {/* "Add as new" option */}
+                    {form.customerQuery.trim() !== "" && !customerSuggestions.some(c => c.name === form.customerQuery.trim()) && (
+                      <button
+                        type="button"
+                        className="w-full text-right px-3 py-2 text-sm text-primary hover:bg-accent flex items-center gap-1.5 border-t"
+                        onClick={() => {
+                          setForm(f => ({ ...f, customerId: "" }));
+                          setCustomerDropOpen(false);
+                          customerInputRef.current?.blur();
+                        }}
+                      >
+                        <Plus className="w-3.5 h-3.5" />
+                        إضافة "{form.customerQuery.trim()}" كزبون جديد
+                      </button>
+                    )}
+                  </div>
+                )}
+              </div>
+              {isNewCustomer && !customerDropOpen && (
+                <p className="text-xs text-primary flex items-center gap-1">
+                  <Plus className="w-3 h-3" />
+                  سيتم إضافة "{form.customerQuery.trim()}" كزبون جديد عند الحفظ
+                </p>
+              )}
             </div>
+
+            {/* Phone — only shown for new customer */}
+            {isNewCustomer && (
+              <div className="border border-primary/20 bg-primary/5 rounded-lg p-3 space-y-1.5">
+                <Label className="text-primary text-xs font-semibold flex items-center gap-1">
+                  <Phone className="w-3 h-3" />رقم هاتف الزبون الجديد
+                </Label>
+                <Input
+                  dir="ltr"
+                  type="tel"
+                  placeholder="05xxxxxxxx"
+                  value={form.newCustomerPhone}
+                  onChange={e => setForm(f => ({ ...f, newCustomerPhone: e.target.value }))}
+                />
+                <p className="text-xs text-muted-foreground">اختياري — يمكن إضافته لاحقاً من صفحة الزبائن</p>
+              </div>
+            )}
 
             {/* Type + Quantity */}
             <div className="grid grid-cols-2 gap-3">
@@ -395,15 +575,10 @@ export default function Tafseel() {
               </div>
               <div className="space-y-1.5">
                 <Label>الحالة</Label>
-                <Select
-                  value={form.status}
-                  onValueChange={v => setForm(f => ({ ...f, status: v }))}
-                >
+                <Select value={form.status} onValueChange={v => setForm(f => ({ ...f, status: v }))}>
                   <SelectTrigger><SelectValue /></SelectTrigger>
                   <SelectContent>
-                    {STATUSES.map(s => (
-                      <SelectItem key={s} value={s}>{STATUS_ARABIC[s]}</SelectItem>
-                    ))}
+                    {STATUSES.map(s => <SelectItem key={s} value={s}>{STATUS_ARABIC[s]}</SelectItem>)}
                   </SelectContent>
                 </Select>
               </div>
@@ -465,7 +640,8 @@ export default function Tafseel() {
                 {isPending && <Loader2 className="w-4 h-4 animate-spin ml-2" />}
                 {editingId ? "حفظ التعديلات" : "إضافة الطلبية"}
               </Button>
-              <Button type="button" variant="outline" onClick={() => { setDialogOpen(false); setEditingId(null); }}>
+              <Button type="button" variant="outline"
+                onClick={() => { setDialogOpen(false); setEditingId(null); }}>
                 إلغاء
               </Button>
             </div>
