@@ -2508,7 +2508,7 @@ export function useGetStatusBreakdown<TData = Awaited<ReturnType<typeof getStatu
 /**
  * @summary Get assignment history for an order
  */
-export const getGetOrderAssignmentHistoryUrl = (id: number) => `/orders/${id}/assignment-history`;
+export const getGetOrderAssignmentHistoryUrl = (id: number) => `/api/orders/${id}/assignment-history`;
 
 export const getOrderAssignmentHistory = async (id: number, options?: RequestInit): Promise<OrderAssignmentEntry[]> => {
   return customFetch<OrderAssignmentEntry[]>(getGetOrderAssignmentHistoryUrl(id), { ...options });
