@@ -42,65 +42,56 @@ function renderBarcodeSvg(value: string, height = 50): string {
 }
 
 // ── Print engine ─────────────────────────────────────────────────────────────
-// Opens a dedicated popup window so the content renders in a clean document
-// with no interference from the main app's CSS or React. @page size uses a
-// fixed width and "auto" height so the browser fits the page to the content —
-// this is the correct way to get thermal-receipt-style variable-length prints.
+// Uses a hidden <iframe> injected into the current document.
+// window.open() is blocked by browsers when the page is inside a cross-origin
+// iframe (e.g. Replit preview, or any embedded deployment), so we avoid it
+// entirely. The iframe approach works in all contexts.
 function printInPage(innerHtml: string, inlineBodyCss: string) {
   const widthMm = getPaperWidthMm();
 
-  const win = window.open("", "_blank", `width=500,height=700`);
-  if (!win) {
-    // Popup was blocked — fall back to alert so the user knows
-    alert("يرجى السماح بالنوافذ المنبثقة لهذا الموقع لتشغيل الطباعة.");
-    return;
-  }
+  const frame = document.createElement("iframe");
+  frame.style.cssText =
+    "position:fixed;top:-9999px;left:-9999px;width:1px;height:1px;border:none;visibility:hidden;";
+  document.body.appendChild(frame);
 
-  win.document.write(`<!DOCTYPE html>
+  const doc = frame.contentDocument ?? frame.contentWindow?.document;
+  if (!doc) { document.body.removeChild(frame); return; }
+
+  doc.open();
+  doc.write(`<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width,initial-scale=1">
 <style>
-  @page {
-    /* One explicit length for width; height:auto lets browser fit to content */
-    size: ${widthMm}mm auto;
-    margin: 0;
-  }
-  html { margin: 0; padding: 0; }
-  body {
-    margin: 0;
-    padding: 0;
-    background: #fff;
-    ${inlineBodyCss}
-  }
+  @page { size: ${widthMm}mm auto; margin: 0; }
+  html, body { margin: 0; padding: 0; background: #fff; }
+  body { ${inlineBodyCss} }
 </style>
 </head>
-<body>
-${innerHtml}
-</body>
+<body>${innerHtml}</body>
 </html>`);
+  doc.close();
 
-  win.document.close();
-  win.focus();
-
-  // Print after fonts/images have had a moment to load
-  win.onload = () => {
-    win.print();
-    // Give the print dialog time to open before closing the window
-    win.addEventListener("afterprint", () => win.close());
-    // Safety fallback: close after 30 s even if afterprint never fires
-    setTimeout(() => { if (!win.closed) win.close(); }, 30_000);
+  // Wait for content (fonts, SVGs) to render before printing
+  const doPrint = () => {
+    try {
+      frame.contentWindow?.focus();
+      frame.contentWindow?.print();
+    } finally {
+      // Remove the iframe after the print dialog is dismissed (or after timeout)
+      const cleanup = () => {
+        if (frame.parentNode) frame.parentNode.removeChild(frame);
+      };
+      frame.contentWindow?.addEventListener("afterprint", cleanup);
+      setTimeout(cleanup, 30_000);
+    }
   };
 
-  // Fallback if onload already fired (document was cached / instant)
-  setTimeout(() => {
-    if (win.document.readyState === "complete" && !win.closed) {
-      win.print();
-      win.addEventListener("afterprint", () => win.close());
-      setTimeout(() => { if (!win.closed) win.close(); }, 30_000);
-    }
-  }, 800);
+  if (frame.contentDocument?.readyState === "complete") {
+    setTimeout(doPrint, 300);
+  } else {
+    frame.onload = () => setTimeout(doPrint, 300);
+  }
 }
 
 // ── Shared receipt styles ────────────────────────────────────────────────────
