@@ -240,6 +240,55 @@ export interface StatusBreakdown {
   delivered: number;
 }
 
+export interface TafseelMeasurements {
+  chest?: string;
+  shoulder?: string;
+  waist?: string;
+  hip?: string;
+  length?: string;
+  sleeve?: string;
+  neck?: string;
+  inseam?: string;
+  thigh?: string;
+  extra?: string;
+}
+
+export interface TafseelOrder {
+  id: number;
+  /** @nullable */
+  customerId?: number | null;
+  /** @nullable */
+  customerName?: string | null;
+  type: string;
+  quantity: number;
+  /** @nullable */
+  deadline?: string | null;
+  measurements?: TafseelMeasurements;
+  status: string;
+  price: number;
+  paidAmount: number;
+  /** @nullable */
+  notes?: string | null;
+  createdAt: string;
+}
+
+export interface TafseelOrderInput {
+  /** @nullable */
+  customerId?: number | null;
+  /** @nullable */
+  customerName?: string | null;
+  type: string;
+  quantity?: number;
+  /** @nullable */
+  deadline?: string | null;
+  measurements?: TafseelMeasurements;
+  status?: string;
+  price?: number;
+  paidAmount?: number;
+  /** @nullable */
+  notes?: string | null;
+}
+
 export interface OrderAssignmentEntry {
   id: number;
   orderId: number;

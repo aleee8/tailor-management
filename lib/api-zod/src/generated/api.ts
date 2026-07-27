@@ -726,3 +726,52 @@ export const GetOrderAssignmentHistoryResponseItem = zod.object({
 export const GetOrderAssignmentHistoryResponse = zod.array(GetOrderAssignmentHistoryResponseItem)
 
 
+/**
+ * @summary Tafseel (custom tailoring) orders
+ */
+export const TafseelMeasurementsSchema = zod.object({
+  chest:    zod.string().optional(),
+  shoulder: zod.string().optional(),
+  waist:    zod.string().optional(),
+  hip:      zod.string().optional(),
+  length:   zod.string().optional(),
+  sleeve:   zod.string().optional(),
+  neck:     zod.string().optional(),
+  inseam:   zod.string().optional(),
+  thigh:    zod.string().optional(),
+  extra:    zod.string().optional(),
+}).optional()
+
+export const TafseelOrderSchema = zod.object({
+  id:           zod.number(),
+  customerId:   zod.number().nullish(),
+  customerName: zod.string().nullish(),
+  type:         zod.string(),
+  quantity:     zod.number(),
+  deadline:     zod.string().nullish(),
+  measurements: TafseelMeasurementsSchema,
+  status:       zod.string(),
+  price:        zod.number(),
+  paidAmount:   zod.number(),
+  notes:        zod.string().nullish(),
+  createdAt:    zod.string(),
+})
+
+export const ListTafseelOrdersResponse = zod.array(TafseelOrderSchema)
+
+export const CreateTafseelOrderBody = zod.object({
+  customerId:   zod.number().nullish(),
+  customerName: zod.string().nullish(),
+  type:         zod.string(),
+  quantity:     zod.number().optional(),
+  deadline:     zod.string().nullish(),
+  measurements: TafseelMeasurementsSchema,
+  status:       zod.string().optional(),
+  price:        zod.number().optional(),
+  paidAmount:   zod.number().optional(),
+  notes:        zod.string().nullish(),
+})
+
+export const UpdateTafseelOrderBody = CreateTafseelOrderBody.partial()
+
+

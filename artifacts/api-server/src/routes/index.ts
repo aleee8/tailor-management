@@ -9,6 +9,7 @@ import dashboardRouter from "./dashboard";
 import reportsRouter from "./reports";
 import workerHoursRouter from "./worker_hours";
 import adminRouter from "./admin";
+import tafseelRouter from "./tafseel";
 
 const router: IRouter = Router();
 
@@ -22,5 +23,6 @@ router.use(dashboardRouter);
 router.use(reportsRouter);
 router.use(workerHoursRouter);
 router.use(adminRouter);
+router.use(tafseelRouter);
 
 export default router;

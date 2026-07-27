@@ -14,6 +14,7 @@ import {
   Trash2,
   AlertTriangle,
   Printer,
+  Ruler,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
@@ -37,7 +38,8 @@ const NAV_ITEMS = [
   { href: "/workers", label: "العمال", icon: HardHat },
   { href: "/payments", label: "المدفوعات", icon: Wallet },
   { href: "/reports", label: "التقارير", icon: BarChart3 },
-  { href: "/scan", label: "مسح الباركود", icon: ScanLine },
+  { href: "/scan",    label: "مسح الباركود", icon: ScanLine },
+  { href: "/tafseel", label: "التفصيل",      icon: Ruler },
 ];
 
 const CURRENCIES: { value: Currency; label: string; sub: string }[] = [

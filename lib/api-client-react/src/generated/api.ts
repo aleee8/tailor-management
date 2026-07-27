@@ -40,6 +40,8 @@ import type {
   Payment,
   PaymentInput,
   StatusBreakdown,
+  TafseelOrder,
+  TafseelOrderInput,
   TopCustomer,
   Worker,
   WorkerHoursEntry,

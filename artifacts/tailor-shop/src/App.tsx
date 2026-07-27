@@ -10,6 +10,7 @@ import { Layout } from '@/components/layout';
 
 import Dashboard  from '@/pages/dashboard';
 import Orders     from '@/pages/orders';
+import Tafseel    from '@/pages/tafseel';
 import Customers  from '@/pages/customers';
 import Workers    from '@/pages/workers';
 import Payments   from '@/pages/payments';
@@ -119,6 +120,7 @@ function Router() {
               <Route path="/payments" component={Payments} />
               <Route path="/reports"  component={Reports} />
               <Route path="/scan"     component={ScanBarcode} />
+              <Route path="/tafseel" component={Tafseel} />
               <Route component={NotFound} />
             </Switch>
           </Layout>
