@@ -58,12 +58,15 @@ function printInPage(innerHtml: string, inlineBodyCss: string) {
   if (!doc) { document.body.removeChild(frame); return; }
 
   doc.open();
+  // Do NOT set @page size — thermal printer drivers (e.g. Star TSP100) manage
+  // their own paper dimensions (continuous roll). Overriding with a CSS size
+  // causes the job to be rejected or stuck in the queue.
   doc.write(`<!DOCTYPE html>
 <html dir="rtl" lang="ar">
 <head>
 <meta charset="UTF-8">
 <style>
-  @page { size: ${widthMm}mm auto; margin: 0; }
+  @page { margin: 0; }
   html, body { margin: 0; padding: 0; background: #fff; }
   body { ${inlineBodyCss} }
 </style>
