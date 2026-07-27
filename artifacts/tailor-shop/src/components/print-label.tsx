@@ -295,6 +295,15 @@ const STATUS_AR: Record<string, string> = {
   ready: "جاهز", delivered: "تم التسليم",
 };
 
+// Helper: one info row — label bold on the right, value on the left, both on same line
+function infoRow(label: string, value: string, bold = false): string {
+  return `
+    <div class="irow${bold ? " ibold" : ""}">
+      <span class="ilbl">${label}:</span>
+      <span class="ival">${value}</span>
+    </div>`;
+}
+
 export function printTafseelOrder(order: TafseelPrintData) {
   const widthMm = getPaperWidthMm();
   const price     = Number(order.price ?? 0);
@@ -302,71 +311,90 @@ export function printTafseelOrder(order: TafseelPrintData) {
   const remaining = price - paid;
 
   const createdStr = order.createdAt
-    ? new Intl.DateTimeFormat("ar-LB", { day: "2-digit", month: "2-digit", year: "2-digit" })
+    ? new Intl.DateTimeFormat("ar-SA", { day: "2-digit", month: "2-digit", year: "2-digit",
+        numberingSystem: "latn" } as any)
         .format(new Date(order.createdAt))
     : "---";
 
   const deadlineStr = order.deadline
-    ? new Intl.DateTimeFormat("ar-LB", { day: "numeric", month: "long", year: "numeric" })
+    ? new Intl.DateTimeFormat("ar-SA", { day: "numeric", month: "long", year: "numeric",
+        numberingSystem: "latn" } as any)
         .format(new Date(order.deadline))
     : "---";
 
-  // Build measurements rows
+  // Measurements rows (only filled fields)
   const mRows = MEASURE_LABELS
     .map(([key, label]) => {
       const val = (order.measurements as any)?.[key];
-      return val ? `<tr><td class="lbl">${label}:</td><td class="val">${val} سم</td></tr>` : "";
+      return val ? infoRow(label, `${val} سم`) : "";
     })
     .filter(Boolean)
     .join("");
 
   const hasMeasurements = mRows.length > 0;
 
-  const priceSection = price > 0 ? `
-    <tr><td colspan="2"><hr class="div"/></td></tr>
-    <tr><td class="lbl">المبلغ الكلي:</td><td class="val">${price.toFixed(0)}</td></tr>
-    <tr><td class="lbl">المدفوع:</td><td class="val">${paid.toFixed(0)}</td></tr>
+  const priceRows = price > 0 ? `
+    <hr class="hdiv"/>
+    ${infoRow("المبلغ الكلي", price.toFixed(0))}
+    ${infoRow("المدفوع", paid.toFixed(0))}
     ${remaining > 0
-      ? `<tr><td class="lbl" style="font-weight:bold">المتبقي:</td><td class="val" style="font-weight:bold">${remaining.toFixed(0)}</td></tr>`
-      : `<tr><td class="lbl">الحالة:</td><td class="val">✓ مدفوع</td></tr>`}
+      ? infoRow("المتبقي", remaining.toFixed(0), true)
+      : infoRow("الحالة", "✓ مدفوع")}
   ` : "";
 
-  const notesRow = order.notes
-    ? `<tr><td colspan="2" style="padding-top:2mm;font-size:9pt;border-top:1px dashed #999">${order.notes}</td></tr>`
+  const notesBlock = order.notes
+    ? `<div class="notes-block">${order.notes}</div>`
     : "";
 
   printInPage(
     `<style>
-      ${CSS}
-      .meas-section { margin-top: 3mm; }
+      * { box-sizing: border-box; margin: 0; padding: 0; }
+      .shop-name {
+        text-align: center; font-size: 15pt; font-weight: bold;
+        border-bottom: 2px solid #000; padding-bottom: 2mm; margin-bottom: 2mm;
+      }
+      .sub { text-align: center; font-size: 8.5pt; margin-bottom: 3mm; }
+      .customer-box {
+        text-align: center; font-size: 14pt; font-weight: bold;
+        border: 2px solid #000; padding: 2mm; margin-bottom: 3mm;
+      }
+      /* Flex rows: label sticks to right, value sticks to left */
+      .irow {
+        display: flex; flex-direction: row-reverse;
+        justify-content: space-between; align-items: baseline;
+        border-bottom: 1px dotted #999; padding: 1.5mm 0;
+        font-size: 10pt; gap: 2mm;
+      }
+      .ibold .ilbl, .ibold .ival { font-weight: bold; }
+      .ilbl { font-weight: bold; white-space: nowrap; text-align: right; flex-shrink: 0; }
+      .ival { text-align: left; flex-shrink: 1; word-break: break-word; }
+      .irow.big-type .ival { font-size: 13pt; font-weight: bold; }
+      hr.hdiv { border: none; border-top: 1px dashed #000; margin: 2mm 0; }
       .meas-title {
         font-size: 9pt; font-weight: bold; text-align: center;
         border-top: 2px solid #000; border-bottom: 1px solid #000;
-        padding: 1mm 0; margin-bottom: 1mm; letter-spacing: 1px;
+        padding: 1mm 0; margin: 3mm 0 1mm; letter-spacing: 1px;
+      }
+      .notes-block {
+        font-size: 9pt; border-top: 1px dashed #999;
+        padding-top: 2mm; margin-top: 2mm;
       }
     </style>
     <div class="shop-name">محل الخياطة</div>
     <div class="sub">بطاقة تفصيل</div>
     <div class="customer-box">${order.customerName || "— زبون غير محدد —"}</div>
 
-    <table class="info">
-      <tr><td class="lbl">النوع:</td>
-          <td class="val" style="font-weight:bold;font-size:12pt">${order.type}</td></tr>
-      <tr><td class="lbl">العدد:</td>      <td class="val">${order.quantity} قطعة</td></tr>
-      <tr><td class="lbl">تاريخ الاستلام:</td><td class="val">${createdStr}</td></tr>
-      <tr><td class="lbl">موعد التسليم:</td><td class="val" style="font-weight:bold">${deadlineStr}</td></tr>
-      ${order.status ? `<tr><td class="lbl">الحالة:</td><td class="val">${STATUS_AR[order.status] ?? order.status}</td></tr>` : ""}
-      ${priceSection}
-      ${notesRow}
-    </table>
+    <div class="irow big-type">${`<span class="ilbl">النوع:</span><span class="ival">${order.type}</span>`}</div>
+    ${infoRow("العدد", `${order.quantity} قطعة`)}
+    ${infoRow("تاريخ الاستلام", createdStr)}
+    ${infoRow("موعد التسليم", deadlineStr, true)}
+    ${order.status ? infoRow("الحالة", STATUS_AR[order.status] ?? order.status) : ""}
+    ${priceRows}
+    ${notesBlock}
 
     ${hasMeasurements ? `
-    <div class="meas-section">
-      <div class="meas-title">◈ القياسات ◈</div>
-      <table class="info">
-        ${mRows}
-      </table>
-    </div>` : ""}`,
+    <div class="meas-title">◈ القياسات ◈</div>
+    ${mRows}` : ""}`,
     `font-family:'Noto Sans Arabic',Arial,sans-serif;font-size:11pt;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
 }
