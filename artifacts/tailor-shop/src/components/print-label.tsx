@@ -209,7 +209,7 @@ export function printOrderLabel(order: Order) {
 
   printInPage(
     `<style>${CSS}</style>
-     <div class="shop-name">محل الخياطة</div>
+     <div class="shop-name">الدنون للخياطة</div>
      <div class="sub">وصل استلام طلبية</div>
      <div class="customer-box">${order.customerName || "غير محدد"}</div>
      <table class="info">
@@ -247,7 +247,7 @@ export function printWorkerBadge(worker: { id: number; name: string; specialty?:
        .code        { font-size:10pt; font-weight:bold; letter-spacing:3px;
                       font-family:monospace; text-align:center; }
      </style>
-     <div class="shop-name">محل الخياطة</div>
+     <div class="shop-name">الدنون للخياطة</div>
      <div class="sub">بطاقة عامل</div>
      <div class="worker-name">${worker.name}</div>
      <div class="specialty">${worker.specialty || "خياط عام"}</div>
@@ -386,7 +386,7 @@ export function printTafseelOrder(order: TafseelPrintData) {
         padding-top: 2mm; margin-top: 2mm;
       }
     </style>
-    <div class="shop-name">محل الخياطة</div>
+    <div class="shop-name">الدنون للخياطة</div>
     <div class="sub">بطاقة تفصيل</div>
     <div class="customer-box">${order.customerName || "— زبون غير محدد —"}</div>
 

@@ -53,7 +53,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { printOrderLabel } from "@/components/print-label";
+import { printOrderLabel, printBagLabel } from "@/components/print-label";
 import { AssignmentHistorySection } from "@/components/assignment-history";
 import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
 
@@ -95,6 +95,7 @@ export default function Orders() {
   const [debouncedSearch, setDebouncedSearch] = useState("");
   const [statusFilter, setStatusFilter] = useState<string>("all");
   const [orderToPrint, setOrderToPrint] = useState<Order | null>(null); // unused after refactor, kept for type ref
+  const [printChoiceOrder, setPrintChoiceOrder] = useState<Order | null>(null);
   const [showNewOrder, setShowNewOrder] = useState(false);
   const [form, setForm] = useState<NewOrderForm>(emptyForm);
   const [customerDropOpen, setCustomerDropOpen] = useState(false);
@@ -245,6 +246,7 @@ export default function Orders() {
           queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
           queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
           setShowNewOrder(false);
+          setPrintChoiceOrder(order);
         },
         onError: () => {
           toast.error("حدث خطأ أثناء إنشاء الطلبية");
@@ -871,6 +873,53 @@ export default function Orders() {
               </Button>
             </DialogFooter>
           </form>
+        </DialogContent>
+      </Dialog>
+
+      {/* ── Print choice dialog (shown after new order is created) ── */}
+      <Dialog open={!!printChoiceOrder} onOpenChange={(open) => { if (!open) setPrintChoiceOrder(null); }}>
+        <DialogContent className="max-w-sm">
+          <DialogHeader>
+            <DialogTitle className="text-center text-lg">طباعة الطلبية</DialogTitle>
+          </DialogHeader>
+          <p className="text-center text-sm text-muted-foreground -mt-1 mb-2">
+            {printChoiceOrder?.orderNumber} — {printChoiceOrder?.customerName || "زبون غير محدد"}
+          </p>
+          <div className="grid grid-cols-2 gap-3">
+            <button
+              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              onClick={() => { if (printChoiceOrder) printOrderLabel(printChoiceOrder); }}
+            >
+              <Printer className="w-8 h-8 text-primary" />
+              <span className="font-semibold text-sm">نسخة الزبون</span>
+              <span className="text-xs text-muted-foreground text-center">وصل كامل بكل التفاصيل</span>
+            </button>
+            <button
+              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              onClick={() => { if (printChoiceOrder) printBagLabel(printChoiceOrder); }}
+            >
+              <Package className="w-8 h-8 text-primary" />
+              <span className="font-semibold text-sm">بطاقة الكيس</span>
+              <span className="text-xs text-muted-foreground text-center">ملصق صغير للكيس</span>
+            </button>
+          </div>
+          <div className="grid grid-cols-2 gap-3 mt-1">
+            <Button
+              variant="outline"
+              className="col-span-2"
+              onClick={() => {
+                if (printChoiceOrder) {
+                  printOrderLabel(printChoiceOrder);
+                  setTimeout(() => printBagLabel(printChoiceOrder), 800);
+                }
+              }}
+            >
+              طباعة الاثنتين معاً
+            </Button>
+            <Button variant="ghost" className="col-span-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+              تخطي
+            </Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>
