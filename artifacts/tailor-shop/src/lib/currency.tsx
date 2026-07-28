@@ -9,14 +9,14 @@ export const USD_TO_LBP = 90_000;
 
 export function formatCurrencyWith(amount: number, currency: Currency): string {
   if (currency === "USD") {
-    return `${new Intl.NumberFormat("en-US", {
+    return `$${new Intl.NumberFormat("en-US", {
       minimumFractionDigits: 0,
       maximumFractionDigits: 2,
     }).format(amount)}`;
   }
   // LBP — multiply by exchange rate, also show USD equivalent
   const lbp = Math.round(amount * USD_TO_LBP);
-  const lbpStr = new Intl.NumberFormat("ar", {
+  const lbpStr = new Intl.NumberFormat("en-US", {
     minimumFractionDigits: 0,
     maximumFractionDigits: 0,
   }).format(lbp);
@@ -24,8 +24,25 @@ export function formatCurrencyWith(amount: number, currency: Currency): string {
     minimumFractionDigits: 0,
     maximumFractionDigits: 2,
   }).format(amount);
-  // Place $ after number — avoids BiDi reordering in RTL context
-  return `${lbpStr} ل.ل (${usdStr}$)`;
+  return `${lbpStr} ل.ل ($${usdStr})`;
+}
+
+/**
+ * Format an order amount using the currency stored on the order itself.
+ * - "LBP" orders: amount is raw ل.ل — display directly, no conversion.
+ * - "USD" orders (default): display as dollars.
+ */
+export function formatOrderAmount(amount: number, orderCurrency?: string | null): string {
+  if (orderCurrency === "LBP") {
+    return `${new Intl.NumberFormat("en-US", {
+      minimumFractionDigits: 0,
+      maximumFractionDigits: 0,
+    }).format(Math.round(amount))} ل.ل`;
+  }
+  return `$${new Intl.NumberFormat("en-US", {
+    minimumFractionDigits: 0,
+    maximumFractionDigits: 2,
+  }).format(amount)}`;
 }
 
 export const CURRENCY_LABELS: Record<Currency, string> = {

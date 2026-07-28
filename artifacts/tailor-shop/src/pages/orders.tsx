@@ -15,7 +15,7 @@ import {
 import { getListCustomersQueryKey, useScanOrderBarcode, getScanOrderBarcodeQueryKey, useCreatePayment } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
-import { useCurrency, USD_TO_LBP } from "@/lib/currency";
+import { useCurrency, USD_TO_LBP, formatOrderAmount } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 
@@ -440,15 +440,15 @@ export default function Orders() {
                 return (
                   <div className="space-y-2">
                     <div className="flex items-center gap-2 text-sm">
-                      <span className="font-semibold">{formatCurrency(Number(scannedOrder.price))}</span>
-                      {remaining > 0 && <span className="text-rose-500 text-xs">متبقي: {formatCurrency(remaining)}</span>}
+                      <span className="font-semibold">{formatOrderAmount(Number(scannedOrder.price), scannedOrder.currency)}</span>
+                      {remaining > 0 && <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(remaining, scannedOrder.currency)}</span>}
                       {remaining <= 0 && <span className="text-emerald-600 text-xs">مدفوع بالكامل</span>}
                     </div>
                     {remaining > 0 && (
                       <div className="flex gap-2">
                         <Input
                           type="number" min="0.01" step="0.01"
-                          placeholder={`المبلغ (max ${formatCurrency(remaining)})`}
+                          placeholder={`المبلغ (max ${formatOrderAmount(remaining, scannedOrder.currency)})`}
                           value={payInputs[scannedOrder.id] ?? ""}
                           onChange={e => setPayInputs(p => ({ ...p, [scannedOrder.id]: e.target.value }))}
                           className="h-9 text-sm"
@@ -515,15 +515,15 @@ export default function Orders() {
                     return (
                       <div className="space-y-1.5">
                         <div className="flex items-center gap-2 text-xs">
-                          <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
-                          {remaining > 0 && <span className="text-rose-500">متبقي: {formatCurrency(remaining)}</span>}
+                          <span className="font-semibold">{formatOrderAmount(Number(order.price), order.currency)}</span>
+                          {remaining > 0 && <span className="text-rose-500">متبقي: {formatOrderAmount(remaining, order.currency)}</span>}
                           {remaining <= 0 && <span className="text-emerald-600">مدفوع بالكامل</span>}
                         </div>
                         {remaining > 0 && (
                           <div className="flex gap-1.5">
                             <Input
                               type="number" min="0.01" step="0.01"
-                              placeholder={formatCurrency(remaining)}
+                              placeholder={formatOrderAmount(remaining, order.currency)}
                               value={payInputs[order.id] ?? ""}
                               onChange={e => setPayInputs(p => ({ ...p, [order.id]: e.target.value }))}
                               className="h-8 text-xs"
@@ -668,10 +668,10 @@ export default function Orders() {
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="flex flex-col">
-                            <span className="font-medium">{formatCurrency(order.price)}</span>
+                            <span className="font-medium">{formatOrderAmount(order.price, order.currency)}</span>
                             {order.price > order.paidAmount && (
                               <span className="text-xs text-rose-500">
-                                متبقي: {formatCurrency(order.price - order.paidAmount)}
+                                متبقي: {formatOrderAmount(order.price - order.paidAmount, order.currency)}
                               </span>
                             )}
                           </div>

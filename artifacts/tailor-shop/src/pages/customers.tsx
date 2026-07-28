@@ -10,7 +10,7 @@ import { Search, Plus, Phone, User, Package, Coins, CalendarDays, ChevronRight, 
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import { formatDate } from "@/lib/utils";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatOrderAmount } from "@/lib/currency";
 import { Badge } from "@/components/ui/badge";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -61,11 +61,11 @@ function CustomerDetails({ customerId, open, onOpenChange }: { customerId: numbe
                   <div className="flex items-center justify-between text-sm bg-muted/30 p-2 rounded-md">
                     <div>
                       <span className="text-muted-foreground ml-1">التكلفة:</span>
-                      <span className="font-medium">{formatCurrency(order.price)}</span>
+                      <span className="font-medium">{formatOrderAmount(order.price, (order as any).currency)}</span>
                     </div>
                     {order.price > order.paidAmount ? (
                       <div className="text-rose-500 font-medium">
-                        متبقي: {formatCurrency(order.price - order.paidAmount)}
+                        متبقي: {formatOrderAmount(order.price - order.paidAmount, (order as any).currency)}
                       </div>
                     ) : (
                       <div className="text-emerald-500 font-medium">خالص</div>

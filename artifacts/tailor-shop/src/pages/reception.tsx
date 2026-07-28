@@ -24,7 +24,7 @@ import { Textarea } from "@/components/ui/textarea";
 import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer, Users } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
-import { useCurrency, USD_TO_LBP } from "@/lib/currency";
+import { useCurrency, USD_TO_LBP, formatOrderAmount } from "@/lib/currency";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
@@ -145,9 +145,9 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
         </div>
       )}
       <div className="flex items-center gap-2 text-sm">
-        <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+        <span className="font-semibold">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
         {Number(order.price) > Number(order.paidAmount) && (
-          <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+          <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
         )}
       </div>
       {/* Worker assignment */}
@@ -563,9 +563,9 @@ export default function Reception() {
                       </div>
                     ) : (
                       <div className="flex items-center gap-2 text-sm pt-1">
-                        <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+                        <span className="font-semibold">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
                         {Number(order.price) > Number(order.paidAmount) && (
-                          <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+                          <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
                         )}
                         <button
                           className="mr-auto text-muted-foreground hover:text-foreground"
