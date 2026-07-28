@@ -129,10 +129,11 @@ const CSS = `
   }
 `;
 
-// ── Bag label — shop name / phone / customer name / pieces / delivery ─────────
+// ── Bag label — shop name / phone / customer name / pieces / delivery / barcode
 export function printBagLabel(order: Order) {
-  const widthMm = getPaperWidthMm();
+  const widthMm     = getPaperWidthMm();
   const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
+  const barcodeSvg  = renderBarcodeSvg(order.orderNumber, 52);
 
   printInPage(
     `<style>
@@ -153,17 +154,20 @@ export function printBagLabel(order: Order) {
       }
       .lbl { font-weight:bold; white-space:nowrap; }
       .val { text-align:left; word-break:break-word; }
+      .barcode-wrap { text-align:center; margin-top:3mm; }
+      .barcode-wrap svg { max-width:100%; height:auto; }
     </style>
     <div class="shop">الدنون للخياطة</div>
     <div class="phone">70121710</div>
     <div class="name">${order.customerName || "غير محدد"}</div>
     <div class="row"><span class="lbl">عدد القطع</span><span class="val">${order.piecesCount} قطع</span></div>
-    <div class="row"><span class="lbl">موعد التسليم</span><span class="val">${deliveryStr}</span></div>`,
+    <div class="row"><span class="lbl">موعد التسليم</span><span class="val">${deliveryStr}</span></div>
+    <div class="barcode-wrap">${barcodeSvg}</div>`,
     `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
 }
 
-// ── Customer receipt — name / استلام / تسليم ────────────────────────────────
+// ── Customer receipt — name / استلام / تسليم / barcode ──────────────────────
 export function printOrderLabel(order: Order) {
   const receivedStr = order.createdAt
     ? new Intl.DateTimeFormat("ar-SA", {
@@ -173,6 +177,7 @@ export function printOrderLabel(order: Order) {
     : "---";
 
   const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
+  const barcodeSvg  = renderBarcodeSvg(order.orderNumber, 52);
 
   printInPage(
     `<style>
@@ -187,7 +192,8 @@ export function printOrderLabel(order: Order) {
     <div class="sub">وصل زبون</div>
     <div class="customer-box">${order.customerName || "غير محدد"}</div>
     <div class="cust-row"><span class="cust-lbl">الاستلام</span><span>${receivedStr}</span></div>
-    <div class="cust-row"><span class="cust-lbl">التسليم</span><span>${deliveryStr}</span></div>`,
+    <div class="cust-row"><span class="cust-lbl">التسليم</span><span>${deliveryStr}</span></div>
+    <div class="barcode-wrap">${barcodeSvg}</div>`,
     BODY_CSS,
   );
 }
