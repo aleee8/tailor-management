@@ -21,7 +21,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer, Users } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency, USD_TO_LBP } from "@/lib/currency";
@@ -420,6 +420,15 @@ export default function Reception() {
             <OverdueAlertButton />
             <TodayAlertButton />
             <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
+            <Button
+              variant="ghost"
+              size="sm"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs"
+              onClick={() => navigate("/reception/customers")}
+            >
+              <Users className="w-4 h-4" />
+              الزبائن
+            </Button>
             <Button
               variant="ghost"
               size="sm"

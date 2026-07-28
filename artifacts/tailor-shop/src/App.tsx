@@ -18,6 +18,7 @@ import Reports    from '@/pages/reports';
 import ScanBarcode from '@/pages/scan';
 import Login      from '@/pages/login';
 import Reception  from '@/pages/reception';
+import ReceptionCustomers from '@/pages/reception-customers';
 import WorkerDesk from '@/pages/worker-desk';
 
 const queryClient = new QueryClient({
@@ -94,10 +95,16 @@ function Router() {
     <Switch>
       <Route path="/login" component={LoginRoute} />
 
-      {/* Reception standalone page */}
+      {/* Reception standalone pages */}
       <Route path="/reception">
         <RequireReception>
           <Reception />
+        </RequireReception>
+      </Route>
+
+      <Route path="/reception/customers">
+        <RequireReception>
+          <ReceptionCustomers />
         </RequireReception>
       </Route>
 
