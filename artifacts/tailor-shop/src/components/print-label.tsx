@@ -145,8 +145,8 @@ export function printBagLabel(order: Order) {
       .shop  { font-size:13pt; font-weight:bold; text-align:center; margin-bottom:0.5mm; }
       .phone { font-size:10pt; text-align:center; margin-bottom:3mm; }
       .name  {
-        font-size:17pt; font-weight:bold; text-align:center;
-        border:2px solid #000; padding:2mm; margin-bottom:3mm;
+        font-size:13pt; font-weight:bold; text-align:center;
+        border:2px solid #000; padding:1.5mm; margin-bottom:2mm;
         word-break:break-word;
       }
       .row {
@@ -194,8 +194,8 @@ export function printOrderLabel(order: Order) {
       .lbl { font-weight: bold; }
     </style>
     <div class="shop-name">الدنون للخياطة</div>
-    <div class="sub">وصل زبون</div>
-    <div class="customer-box">${order.customerName || "غير محدد"}</div>
+    <div class="sub">وصل زبون · 70121710</div>
+    <div class="customer-box" style="font-size:12pt">${order.customerName || "غير محدد"}</div>
     <div class="row"><span class="lbl">الاستلام: </span>${receivedStr}</div>
     <div class="row"><span class="lbl">التسليم: </span>${deliveryStr}</div>
     <div class="row"><span class="lbl">السعر: </span>${price > 0 ? price.toFixed(0) : "---"}</div>
