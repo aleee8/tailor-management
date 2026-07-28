@@ -132,6 +132,7 @@ const CSS = `
 // ── Bag label — shop name / phone / customer name / pieces / delivery / barcode
 export function printBagLabel(order: Order) {
   const widthMm     = getPaperWidthMm();
+  const price       = Number(order.price);
   const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
   const barcodeSvg  = renderBarcodeSvg(order.orderNumber, 52);
 
@@ -162,6 +163,7 @@ export function printBagLabel(order: Order) {
     <div class="name">${order.customerName || "غير محدد"}</div>
     <div class="row"><span class="lbl">عدد القطع</span><span class="val">${order.piecesCount} قطع</span></div>
     <div class="row"><span class="lbl">موعد التسليم</span><span class="val">${deliveryStr}</span></div>
+    <div class="row"><span class="lbl">السعر</span><span class="val">${price > 0 ? price.toFixed(0) : "---"}</span></div>
     <div class="barcode-wrap">${barcodeSvg}</div>`,
     `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
@@ -169,6 +171,7 @@ export function printBagLabel(order: Order) {
 
 // ── Customer receipt — name / استلام / تسليم / barcode ──────────────────────
 export function printOrderLabel(order: Order) {
+  const price       = Number(order.price);
   const receivedStr = order.createdAt
     ? new Intl.DateTimeFormat("ar-SA", {
         day: "2-digit", month: "2-digit", year: "2-digit",
@@ -193,6 +196,7 @@ export function printOrderLabel(order: Order) {
     <div class="customer-box">${order.customerName || "غير محدد"}</div>
     <div class="cust-row"><span class="cust-lbl">الاستلام</span><span>${receivedStr}</span></div>
     <div class="cust-row"><span class="cust-lbl">التسليم</span><span>${deliveryStr}</span></div>
+    <div class="cust-row"><span class="cust-lbl">السعر</span><span>${price > 0 ? price.toFixed(0) : "---"}</span></div>
     <div class="barcode-wrap">${barcodeSvg}</div>`,
     BODY_CSS,
   );
