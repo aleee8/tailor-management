@@ -150,20 +150,20 @@ export function printBagLabel(order: Order) {
         word-break:break-word;
       }
       .row {
-        display:flex; justify-content:space-between; align-items:baseline;
         padding:1.5mm 0; border-bottom:1px dotted #aaa; font-size:11pt;
       }
-      .lbl { font-weight:bold; }
+      .lbl { font-weight:bold; display:block; }
+      .val { display:block; padding-right:2mm; }
       .barcode-wrap { text-align:center; margin-top:3mm; }
       .barcode-wrap svg { max-width:100%; height:auto; }
     </style>
     <div class="shop">الدنون للخياطة</div>
     <div class="phone">70121710</div>
     <div class="name">${order.customerName || "غير محدد"}</div>
-    <div class="row"><span class="lbl">عدد القطع</span><span>${order.piecesCount} قطع</span></div>
-    <div class="row"><span class="lbl">موعد التسليم</span><span>${deliveryStr}</span></div>
-    <div class="row"><span class="lbl">السعر</span><span>${price > 0 ? price.toFixed(0) : "---"}</span></div>
-    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي</span><span>${remaining.toFixed(0)}</span></div>` : ""}
+    <div class="row"><span class="lbl">عدد القطع</span><span class="val">${order.piecesCount} قطع</span></div>
+    <div class="row"><span class="lbl">موعد التسليم</span><span class="val">${deliveryStr}</span></div>
+    <div class="row"><span class="lbl">السعر</span><span class="val">${price > 0 ? price.toFixed(0) : "---"}</span></div>
+    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي</span><span class="val">${remaining.toFixed(0)}</span></div>` : ""}
     <div class="barcode-wrap">${barcodeSvg}</div>`,
     `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
@@ -187,19 +187,19 @@ export function printOrderLabel(order: Order) {
   printInPage(
     `<style>
       ${CSS}
-      .cust-row {
-        display: flex; justify-content: space-between;
-        font-size: 11pt; padding: 1.5mm 0; border-bottom: 1px dotted #aaa;
+      .row {
+        padding: 1.5mm 0; border-bottom: 1px dotted #aaa; font-size: 11pt;
       }
-      .cust-lbl { font-weight: bold; }
+      .lbl { font-weight: bold; display: block; }
+      .val { display: block; padding-right: 2mm; }
     </style>
     <div class="shop-name">الدنون للخياطة</div>
     <div class="sub">وصل زبون</div>
     <div class="customer-box">${order.customerName || "غير محدد"}</div>
-    <div class="cust-row"><span class="cust-lbl">الاستلام</span><span>${receivedStr}</span></div>
-    <div class="cust-row"><span class="cust-lbl">التسليم</span><span>${deliveryStr}</span></div>
-    <div class="cust-row"><span class="cust-lbl">السعر</span><span>${price > 0 ? price.toFixed(0) : "---"}</span></div>
-    ${remaining > 0 ? `<div class="cust-row"><span class="cust-lbl">المتبقي</span><span>${remaining.toFixed(0)}</span></div>` : ""}
+    <div class="row"><span class="lbl">الاستلام</span><span class="val">${receivedStr}</span></div>
+    <div class="row"><span class="lbl">التسليم</span><span class="val">${deliveryStr}</span></div>
+    <div class="row"><span class="lbl">السعر</span><span class="val">${price > 0 ? price.toFixed(0) : "---"}</span></div>
+    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي</span><span class="val">${remaining.toFixed(0)}</span></div>` : ""}
     <div class="barcode-wrap">${barcodeSvg}</div>`,
     BODY_CSS,
   );
