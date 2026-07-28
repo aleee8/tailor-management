@@ -308,10 +308,11 @@ router.patch("/orders/:id/price", async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
     if (isNaN(id)) { res.status(400).json({ error: "Invalid id" }); return; }
-    const { price, paidAmount } = req.body;
+    const { price, paidAmount, currency } = req.body;
     const updateData: Record<string, string> = {};
     if (price       !== undefined) updateData.price       = String(Number(price));
     if (paidAmount  !== undefined) updateData.paidAmount  = String(Number(paidAmount));
+    if (currency    !== undefined) updateData.currency    = String(currency);
     if (!Object.keys(updateData).length) { res.status(400).json({ error: "لا يوجد شيء للتحديث" }); return; }
     await db.update(ordersTable).set(updateData).where(eq(ordersTable.id, id));
     res.json({ success: true });

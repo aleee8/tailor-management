@@ -184,7 +184,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
 
 type PriceEdit = { orderId: number; price: string; paidAmount: string; currency: "USD" | "LBP" };
 
-async function patchPrice(orderId: number, price: number, paidAmount: number) {
+async function patchPrice(orderId: number, price: number, paidAmount: number, currency: "USD" | "LBP") {
   const token = getStoredToken();
   const res = await fetch(`/api/orders/${orderId}/price`, {
     method: "PATCH",
@@ -192,7 +192,7 @@ async function patchPrice(orderId: number, price: number, paidAmount: number) {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ price, paidAmount }),
+    body: JSON.stringify({ price, paidAmount, currency }),
   });
   if (!res.ok) throw new Error("failed");
 }
@@ -365,7 +365,7 @@ export default function Reception() {
     if (isNaN(price) || price < 0) { toast.error("السعر غير صالح"); return; }
     setSavingPrice(true);
     try {
-      await patchPrice(orderId, price, paid);
+      await patchPrice(orderId, price, paid, editingPrice.currency);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       toast.success("تم تحديث السعر ✓");
       setEditingPrice(null);
