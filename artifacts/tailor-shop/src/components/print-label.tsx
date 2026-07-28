@@ -154,7 +154,7 @@ export function printBagLabel(order: Order) {
         white-space:nowrap; overflow:hidden;
       }
       .lbl { font-weight:bold; }
-      .barcode-wrap { text-align:center; margin-top:2mm; margin-right:5mm; }
+      .barcode-wrap { text-align:center; margin-top:2mm; margin-left:10mm; }
       .barcode-wrap svg { max-width:100%; height:auto; }
     </style>
     <div class="shop">الدنون للخياطة</div>
