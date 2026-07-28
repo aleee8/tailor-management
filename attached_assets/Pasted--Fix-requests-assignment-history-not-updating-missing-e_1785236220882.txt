@@ -1,0 +1,855 @@
+# Fix requests — assignment history not updating + missing "edit order" feature
+
+I already diagnosed both issues and wrote the exact fix. Everything below has been
+verified with `pnpm run typecheck` and `pnpm run build` (both pass with zero errors)
+outside this project, so this is a direct copy/paste job — **do not redesign, explore,
+refactor, or "improve" anything beyond what's listed here.** Just find each "Current
+code" block in the file and replace it with the matching "Replace with" block, in order.
+
+## Root cause summary (for context, no action needed here)
+
+1. **Assignment history not showing correctly / looks wrong after reassigning a worker:**
+   The app's QueryClient caches data for 5 minutes (`staleTime: 5 * 60 * 1000` in
+   `App.tsx`) and `refetchOnWindowFocus: false`. Reassigning a worker on the reception
+   page or worker-desk page updates the order list cache, but never invalidates the
+   `getOrderAssignmentHistory` query cache. So the assignment-history panel keeps
+   showing stale/old data for up to 5 minutes after a reassignment — that's the "not
+   showing correctly" / "أغلاط" bug.
+2. **No "edit order" feature in admin or reception:** confirmed — neither page has a
+   way to edit pieces count, bag color, delivery date, or notes after the order is
+   created (only price and worker can be changed, separately). The backend's
+   `PATCH /orders/:id` route already supports updating all of these fields — it was
+   just never wired up to any UI. It also didn't record an assignment-history entry
+   when used to change the worker (unlike the dedicated `/assign` route), which the
+   fix below addresses too.
+
+---
+
+## FILE 1 — `artifacts/api-server/src/routes/orders.ts`
+
+**Current code:**
+```ts
+    const { price, paidAmount, ...rest } = body.data;
+    const updateData: Record<string, unknown> = { ...rest };
+    if (price !== undefined) updateData.price = String(price);
+    if (paidAmount !== undefined) updateData.paidAmount = String(paidAmount);
+    const [order] = await db.update(ordersTable).set(updateData as any).where(eq(ordersTable.id, id)).returning();
+    if (!order) { res.status(404).json({ error: "Not found" }); return; }
+```
+
+**Replace with:**
+```ts
+    const { price, paidAmount, ...rest } = body.data;
+    const updateData: Record<string, unknown> = { ...rest };
+    if (price !== undefined) updateData.price = String(price);
+    if (paidAmount !== undefined) updateData.paidAmount = String(paidAmount);
+
+    const [order] = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id));
+      if (!current) return [null as any];
+
+      const [updated] = await tx.update(ordersTable).set(updateData as any).where(eq(ordersTable.id, id)).returning();
+
+      // Keep assignment history consistent even when the worker is changed
+      // through this general-purpose edit route (not just PATCH /:id/assign)
+      if ("workerId" in updateData && updateData.workerId !== current.workerId) {
+        const newWorkerId = (updateData.workerId as number | null | undefined) ?? null;
+        let workerName: string | null = null;
+        if (newWorkerId) {
+          const [w] = await tx.select().from(workersTable).where(eq(workersTable.id, newWorkerId));
+          workerName = w?.name ?? null;
+        }
+        await tx.insert(orderAssignmentsTable).values({
+          orderId: id,
+          workerId: newWorkerId,
+          workerName,
+        });
+      }
+
+      return [updated];
+    });
+
+    if (!order) { res.status(404).json({ error: "Not found" }); return; }
+```
+
+---
+
+## FILE 2 — `artifacts/tailor-shop/src/pages/worker-desk.tsx`
+
+**Edit 2a — Current code:**
+```ts
+import {
+  getListOrdersQueryKey,
+  getScanOrderBarcodeQueryKey,
+} from "@workspace/api-client-react";
+```
+
+**Replace with:**
+```ts
+import {
+  getListOrdersQueryKey,
+  getScanOrderBarcodeQueryKey,
+  getGetOrderAssignmentHistoryQueryKey,
+} from "@workspace/api-client-react";
+```
+
+**Edit 2b — Current code:**
+```ts
+      await assignWorker(orderId, workerId);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+      toast.success("تم تغيير العامل");
+```
+
+**Replace with:**
+```ts
+      await assignWorker(orderId, workerId);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+      // The assignment-history panel is cached for 5 minutes by default — without
+      // this it keeps showing the old worker/entry after a reassignment.
+      queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(orderId) });
+      toast.success("تم تغيير العامل");
+```
+
+---
+
+## FILE 3 — `artifacts/tailor-shop/src/pages/reception.tsx`
+
+**Edit 3a — Current code:**
+```ts
+import {
+  useListOrders,
+  useCreateOrder,
+  useListWorkers,
+  useListCustomers,
+  useCreateCustomer,
+  useUpdateOrderStatus,
+  useScanOrderBarcode,
+  OrderStatus,
+} from "@workspace/api-client-react";
+import { getListOrdersQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
+```
+
+**Replace with:**
+```ts
+import {
+  useListOrders,
+  useCreateOrder,
+  useListWorkers,
+  useListCustomers,
+  useCreateCustomer,
+  useUpdateOrderStatus,
+  useUpdateOrder,
+  useScanOrderBarcode,
+  OrderStatus,
+} from "@workspace/api-client-react";
+import { getListOrdersQueryKey, getScanOrderBarcodeQueryKey, getGetOrderAssignmentHistoryQueryKey } from "@workspace/api-client-react";
+```
+
+**Edit 3b — Current code:**
+```ts
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer } from "lucide-react";
+```
+
+**Replace with:**
+```ts
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
+import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer } from "lucide-react";
+```
+
+**Edit 3c — Current code:**
+```ts
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint }: {
+  order: AnyOrder;
+  workers: Worker[];
+  formatCurrency: (n: number) => string;
+  isPending: boolean;
+  assigning: number | null;
+  onAssign: (orderId: number, workerId: number | null) => void;
+  onStatus: (status: OrderStatus) => void;
+  onClose?: () => void;
+  onPrint?: (order: AnyOrder) => void;
+}) {
+  return (
+    <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <User className="w-4 h-4 text-muted-foreground shrink-0" />
+            <span className="font-bold text-base truncate">{order.customerName || "—"}</span>
+          </div>
+          <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          <button
+            className="text-muted-foreground hover:text-foreground p-1 rounded"
+            title="طباعة"
+            onClick={() => onPrint?.(order)}
+          >
+            <Printer className="w-4 h-4" />
+          </button>
+          <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+            {STATUS_ARABIC[order.status]}
+          </Badge>
+        </div>
+      </div>
+```
+
+**Replace with:**
+```ts
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint, onEdit }: {
+  order: AnyOrder;
+  workers: Worker[];
+  formatCurrency: (n: number) => string;
+  isPending: boolean;
+  assigning: number | null;
+  onAssign: (orderId: number, workerId: number | null) => void;
+  onStatus: (status: OrderStatus) => void;
+  onClose?: () => void;
+  onPrint?: (order: AnyOrder) => void;
+  onEdit?: (order: AnyOrder) => void;
+}) {
+  return (
+    <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
+      <div className="flex items-start justify-between gap-2">
+        <div className="space-y-0.5 min-w-0">
+          <div className="flex items-center gap-2">
+            <User className="w-4 h-4 text-muted-foreground shrink-0" />
+            <span className="font-bold text-base truncate">{order.customerName || "—"}</span>
+          </div>
+          <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+        </div>
+        <div className="flex items-center gap-1.5 shrink-0">
+          {onEdit && (
+            <button
+              className="text-muted-foreground hover:text-foreground p-1 rounded"
+              title="تعديل الطلبية"
+              onClick={() => onEdit(order)}
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+          )}
+          <button
+            className="text-muted-foreground hover:text-foreground p-1 rounded"
+            title="طباعة"
+            onClick={() => onPrint?.(order)}
+          >
+            <Printer className="w-4 h-4" />
+          </button>
+          <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+            {STATUS_ARABIC[order.status]}
+          </Badge>
+        </div>
+      </div>
+```
+
+**Edit 3d — Current code:**
+```ts
+  const updateStatus = useUpdateOrderStatus();
+  const [assigning, setAssigning] = useState<number | null>(null);
+```
+
+**Replace with:**
+```ts
+  const updateStatus = useUpdateOrderStatus();
+  const updateOrder = useUpdateOrder();
+  const [assigning, setAssigning] = useState<number | null>(null);
+
+  // Edit order dialog
+  const [editingOrder, setEditingOrder] = useState<AnyOrder | null>(null);
+  const [editForm, setEditForm] = useState({
+    piecesCount: "",
+    bagColor: "",
+    price: "",
+    paidAmount: "",
+    currency: "USD" as "USD" | "LBP",
+    deliveryDate: "",
+    deliveryTime: "",
+    notes: "",
+  });
+
+  const openEdit = (order: AnyOrder) => {
+    setEditingOrder(order);
+    setEditForm({
+      piecesCount: String(order.piecesCount ?? ""),
+      bagColor: order.bagColor || "",
+      price: String(Number(order.price) || ""),
+      paidAmount: String(Number(order.paidAmount) || 0),
+      currency: "USD",
+      deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
+      deliveryTime: order.deliveryTime || "",
+      notes: order.notes || "",
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingOrder) return;
+    const piecesCount = parseInt(editForm.piecesCount);
+    const price = toUsd(parseFloat(editForm.price), editForm.currency);
+    if (!piecesCount || piecesCount < 1) { toast.error("يرجى إدخال عدد القطع"); return; }
+    if (isNaN(price) || price < 0) { toast.error("يرجى إدخال السعر"); return; }
+    updateOrder.mutate(
+      {
+        id: editingOrder.id,
+        data: {
+          piecesCount,
+          bagColor: editForm.bagColor || undefined,
+          price,
+          paidAmount: editForm.paidAmount ? toUsd(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          deliveryDate: editForm.deliveryDate || undefined,
+          deliveryTime: editForm.deliveryTime || undefined,
+          notes: editForm.notes || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success("تم تعديل الطلبية ✓");
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          setEditingOrder(null);
+        },
+        onError: () => toast.error("حدث خطأ أثناء التعديل"),
+      }
+    );
+  };
+```
+
+> **Note:** if `toUsd` is not already defined/imported near the top of this file, check
+> `pages/orders.tsx` — it has this exact helper function defined right after the
+> imports. Copy it into `reception.tsx` the same way if it's missing here.
+
+**Edit 3e — Current code:**
+```ts
+  const handleAssign = async (orderId: number, workerId: number | null) => {
+    setAssigning(orderId);
+    try {
+      await assignWorker(orderId, workerId);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      toast.success("تم تغيير العامل ✓");
+    } catch { toast.error("حدث خطأ"); }
+    finally { setAssigning(null); }
+  };
+```
+
+**Replace with:**
+```ts
+  const handleAssign = async (orderId: number, workerId: number | null) => {
+    setAssigning(orderId);
+    try {
+      await assignWorker(orderId, workerId);
+      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      // The assignment-history panel is cached for 5 minutes by default — without
+      // this it keeps showing the old worker/entry after a reassignment.
+      queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(orderId) });
+      toast.success("تم تغيير العامل ✓");
+    } catch { toast.error("حدث خطأ"); }
+    finally { setAssigning(null); }
+  };
+```
+
+**Edit 3f — find the single scanned-order `<ScanOrderCard ... onClose={closeScanDialog} onPrint={setPrintChoiceOrder} />` usage
+(there are two `<ScanOrderCard` usages in this file — this is the one used for the
+single scan result, right before the `{/* Name matches — list */}` comment).**
+
+**Current code:**
+```ts
+              onClose={closeScanDialog}
+              onPrint={setPrintChoiceOrder}
+            />
+          )}
+
+          {/* Name matches — list */}
+```
+
+**Replace with:**
+```ts
+              onClose={closeScanDialog}
+              onPrint={setPrintChoiceOrder}
+              onEdit={openEdit}
+            />
+          )}
+
+          {/* Name matches — list */}
+```
+
+**Edit 3g — the second `<ScanOrderCard` usage, inside the name-matches `.map(...)`.**
+
+**Current code:**
+```ts
+                  onAssign={handleAssign}
+                  onStatus={status => changeStatus(order.id, status)}
+                  onPrint={setPrintChoiceOrder}
+                />
+              ))}
+```
+
+**Replace with:**
+```ts
+                  onAssign={handleAssign}
+                  onStatus={status => changeStatus(order.id, status)}
+                  onPrint={setPrintChoiceOrder}
+                  onEdit={openEdit}
+                />
+              ))}
+```
+
+**Edit 3h — the print button on the main orders-list cards (not inside `ScanOrderCard`).**
+
+**Current code:**
+```ts
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      title="طباعة"
+                      onClick={() => setPrintChoiceOrder(order as AnyOrder)}
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+                      {STATUS_ARABIC[order.status]}
+                    </Badge>
+                  </div>
+                </div>
+                <StatusButtons
+```
+
+**Replace with:**
+```ts
+                  <div className="flex items-center gap-1.5 shrink-0">
+                    <button
+                      className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      title="تعديل الطلبية"
+                      onClick={() => openEdit(order as AnyOrder)}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      title="طباعة"
+                      onClick={() => setPrintChoiceOrder(order as AnyOrder)}
+                    >
+                      <Printer className="w-4 h-4" />
+                    </button>
+                    <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+                      {STATUS_ARABIC[order.status]}
+                    </Badge>
+                  </div>
+                </div>
+                <StatusButtons
+```
+
+**Edit 3i — at the very end of the file, right before the final `</div>\n  );\n}` that closes the
+component (this is the last dialog in the file — the print-choice `<Dialog>`).**
+
+**Current code:**
+```ts
+          <Button variant="ghost" className="w-full mt-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+            تخطي
+          </Button>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+```
+
+**Replace with:**
+```ts
+          <Button variant="ghost" className="w-full mt-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+            تخطي
+          </Button>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit order dialog */}
+      <Dialog open={!!editingOrder} onOpenChange={open => { if (!open) setEditingOrder(null); }}>
+        <DialogContent className="max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="w-5 h-5 text-primary" />
+              تعديل الطلبية
+            </DialogTitle>
+          </DialogHeader>
+          {editingOrder && (
+            <div className="space-y-3 max-h-[65vh] overflow-y-auto pl-1">
+              <div className="text-sm text-muted-foreground -mt-1">
+                {editingOrder.customerName || "—"} · <span className="font-mono">{editingOrder.orderNumber}</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>عدد القطع <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="1" value={editForm.piecesCount}
+                    onChange={e => setEditForm(f => ({ ...f, piecesCount: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label>لون الكيس</Label>
+                  <Select value={editForm.bagColor} onValueChange={v => setEditForm(f => ({ ...f, bagColor: v }))}>
+                    <SelectTrigger><SelectValue placeholder="اختر..." /></SelectTrigger>
+                    <SelectContent>
+                      {BAG_COLORS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>السعر <span className="text-destructive">*</span></Label>
+                  <div className="flex gap-1">
+                    <Input type="number" min="0" value={editForm.price}
+                      onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} className="flex-1" />
+                    <button type="button"
+                      onClick={() => setEditForm(f => ({ ...f, currency: f.currency === "USD" ? "LBP" : "USD" }))}
+                      className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80">
+                      {editForm.currency === "USD" ? "$" : "ل.ل"}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label>المدفوع</Label>
+                  <Input type="number" min="0" value={editForm.paidAmount}
+                    onChange={e => setEditForm(f => ({ ...f, paidAmount: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label>موعد التسليم <span className="text-muted-foreground text-xs font-normal">(اختياري)</span></Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={editForm.deliveryDate}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryDate: e.target.value }))} />
+                  <Input type="time" value={editForm.deliveryTime}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryTime: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label>ملاحظات</Label>
+                <Textarea rows={3} value={editForm.notes}
+                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} />
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                لتغيير الزبون أو العامل المسؤول، استخدم القائمة المخصصة لكل منهما في بطاقة الطلبية.
+              </p>
+            </div>
+          )}
+          <div className="flex gap-2 pt-2">
+            <Button className="flex-1" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
+              {updateOrder.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "حفظ التعديلات"}
+            </Button>
+            <Button variant="outline" onClick={() => setEditingOrder(null)}>إلغاء</Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+```
+
+---
+
+## FILE 4 — `artifacts/tailor-shop/src/pages/orders.tsx`
+
+**Edit 4a — Current code:**
+```ts
+import { 
+  useListOrders, 
+  useUpdateOrderStatus, 
+  useCreateOrder,
+  useDeleteOrder,
+  useCreateCustomer,
+  useListCustomers,
+  useListWorkers,
+  OrderStatus,
+  Order
+} from "@workspace/api-client-react";
+```
+
+**Replace with:**
+```ts
+import { 
+  useListOrders, 
+  useUpdateOrderStatus, 
+  useUpdateOrder,
+  useCreateOrder,
+  useDeleteOrder,
+  useCreateCustomer,
+  useListCustomers,
+  useListWorkers,
+  OrderStatus,
+  Order
+} from "@workspace/api-client-react";
+```
+
+**Edit 4b — Current code:**
+```ts
+import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, User, CalendarDays, PackageCheck, X as XIcon } from "lucide-react";
+```
+
+**Replace with:**
+```ts
+import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, User, CalendarDays, PackageCheck, X as XIcon, Pencil, HardHat } from "lucide-react";
+```
+
+**Edit 4c — Current code:**
+```ts
+import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
+```
+
+**Replace with:**
+```ts
+import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getGetOrderAssignmentHistoryQueryKey } from "@workspace/api-client-react";
+```
+
+**Edit 4d — Current code:**
+```ts
+  const updateStatus = useUpdateOrderStatus();
+  const createOrder = useCreateOrder();
+  const createCustomer = useCreateCustomer();
+  const deleteOrder = useDeleteOrder();
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = React.useState<number | null>(null);
+```
+
+**Replace with:**
+```ts
+  const updateStatus = useUpdateOrderStatus();
+  const updateOrder = useUpdateOrder();
+  const createOrder = useCreateOrder();
+  const createCustomer = useCreateCustomer();
+  const deleteOrder = useDeleteOrder();
+  const [confirmDeleteOrderId, setConfirmDeleteOrderId] = React.useState<number | null>(null);
+
+  // Edit order dialog
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editForm, setEditForm] = useState({
+    workerId: "",
+    piecesCount: "",
+    bagColor: "",
+    price: "",
+    paidAmount: "",
+    currency: "USD" as "USD" | "LBP",
+    deliveryDate: "",
+    deliveryTime: "",
+    notes: "",
+  });
+
+  const openEdit = (order: Order) => {
+    setEditingOrder(order);
+    setEditForm({
+      workerId: order.workerId ? String(order.workerId) : "",
+      piecesCount: String(order.piecesCount ?? ""),
+      bagColor: order.bagColor || "",
+      price: String(Number(order.price) || ""),
+      paidAmount: String(Number(order.paidAmount) || 0),
+      currency: "USD",
+      deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
+      deliveryTime: order.deliveryTime || "",
+      notes: order.notes || "",
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingOrder) return;
+    const piecesCount = parseInt(editForm.piecesCount);
+    const price = toUsd(parseFloat(editForm.price), editForm.currency);
+    if (!piecesCount || piecesCount < 1) { toast.error("يرجى إدخال عدد القطع"); return; }
+    if (isNaN(price) || price < 0) { toast.error("يرجى إدخال السعر"); return; }
+    updateOrder.mutate(
+      {
+        id: editingOrder.id,
+        data: {
+          workerId: editForm.workerId ? parseInt(editForm.workerId) : undefined,
+          piecesCount,
+          bagColor: editForm.bagColor || undefined,
+          price,
+          paidAmount: editForm.paidAmount ? toUsd(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          deliveryDate: editForm.deliveryDate || undefined,
+          deliveryTime: editForm.deliveryTime || undefined,
+          notes: editForm.notes || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success("تم تعديل الطلبية بنجاح");
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(editingOrder.id) });
+          setEditingOrder(null);
+        },
+        onError: () => toast.error("حدث خطأ أثناء تعديل الطلبية"),
+      }
+    );
+  };
+```
+
+**Edit 4e — find the order-row dropdown menu (the one with "طباعة الملصق" as its first item).**
+
+**Current code:**
+```ts
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem onClick={() => handlePrint(order)} className="gap-2 cursor-pointer">
+                                <Printer className="w-4 h-4 text-muted-foreground" />
+                                طباعة الملصق
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+```
+
+**Replace with:**
+```ts
+                            <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem onClick={() => openEdit(order)} className="gap-2 cursor-pointer">
+                                <Pencil className="w-4 h-4 text-muted-foreground" />
+                                تعديل الطلبية
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handlePrint(order)} className="gap-2 cursor-pointer">
+                                <Printer className="w-4 h-4 text-muted-foreground" />
+                                طباعة الملصق
+                              </DropdownMenuItem>
+                              <DropdownMenuSeparator />
+```
+
+**Edit 4f — at the very end of the file (the last `<Dialog>` in the file, right before the final
+closing `</div>\n  );\n}`).**
+
+**Current code:**
+```ts
+            <Button variant="ghost" className="col-span-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+              تخطي
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+```
+
+**Replace with:**
+```ts
+            <Button variant="ghost" className="col-span-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+              تخطي
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit order dialog */}
+      <Dialog open={!!editingOrder} onOpenChange={open => { if (!open) setEditingOrder(null); }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <Pencil className="w-5 h-5 text-primary" />
+              تعديل الطلبية
+            </DialogTitle>
+          </DialogHeader>
+          {editingOrder && (
+            <div className="space-y-4">
+              <div className="text-sm text-muted-foreground -mt-2">
+                {editingOrder.customerName || "—"} · <span className="font-mono">{editingOrder.orderNumber}</span>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>العامل</Label>
+                <Select value={editForm.workerId} onValueChange={v => setEditForm(f => ({ ...f, workerId: v }))}>
+                  <SelectTrigger><SelectValue placeholder="اختر العامل..." /></SelectTrigger>
+                  <SelectContent>
+                    {workers?.filter(w => w.active).map(w => (
+                      <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>عدد القطع <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="1" value={editForm.piecesCount}
+                    onChange={e => setEditForm(f => ({ ...f, piecesCount: e.target.value }))} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>لون الكيس</Label>
+                  <Select value={editForm.bagColor} onValueChange={v => setEditForm(f => ({ ...f, bagColor: v }))}>
+                    <SelectTrigger><SelectValue placeholder="اختر..." /></SelectTrigger>
+                    <SelectContent>
+                      {BAG_COLORS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>السعر الكلي <span className="text-destructive">*</span></Label>
+                  <div className="flex gap-1">
+                    <Input type="number" min="0" step="0.5" value={editForm.price}
+                      onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} required className="flex-1" />
+                    <button type="button"
+                      onClick={() => setEditForm(f => ({ ...f, currency: f.currency === "USD" ? "LBP" : "USD" }))}
+                      className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80">
+                      {editForm.currency === "USD" ? "$" : "ل.ل"}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>المبلغ المدفوع</Label>
+                  <Input type="number" min="0" step="0.5" value={editForm.paidAmount}
+                    onChange={e => setEditForm(f => ({ ...f, paidAmount: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>موعد التسليم <span className="text-muted-foreground text-xs font-normal">(اختياري)</span></Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={editForm.deliveryDate}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryDate: e.target.value }))} />
+                  <Input type="time" value={editForm.deliveryTime}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryTime: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>ملاحظات</Label>
+                <Textarea rows={3} value={editForm.notes}
+                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} />
+              </div>
+
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <HardHat className="w-3.5 h-3.5 shrink-0" />
+                لتغيير الزبون، احذف الطلبية وأنشئ طلبية جديدة بالزبون الصحيح.
+              </p>
+
+              <DialogFooter className="gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditingOrder(null)}>
+                  إلغاء
+                </Button>
+                <Button type="button" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
+                  {updateOrder.isPending ? "جاري الحفظ..." : "حفظ التعديلات"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}
+```
+
+---
+
+## After applying all edits
+
+Run a typecheck (e.g. `pnpm run typecheck` or your project's equivalent) before doing
+anything else, and fix only actual compile errors it reports — don't touch anything
+else. Then test:
+
+1. Assign a bag to worker A, then reassign to worker B — the assignment-history panel
+   should update to show B immediately, without needing to close/reopen anything.
+2. Open the new pencil/edit icon on an order (admin orders page and reception page) —
+   change the pieces count, bag color, price, or delivery date, save, and confirm the
+   order list reflects the change.
+
+Nothing else about current behavior should change.

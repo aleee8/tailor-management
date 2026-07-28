@@ -3,6 +3,7 @@ import { motion } from "framer-motion";
 import { 
   useListOrders, 
   useUpdateOrderStatus, 
+  useUpdateOrder,
   useCreateOrder,
   useDeleteOrder,
   useCreateCustomer,
@@ -29,7 +30,7 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, User, CalendarDays, PackageCheck, X as XIcon } from "lucide-react";
+import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, User, CalendarDays, PackageCheck, X as XIcon, Pencil, HardHat } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -55,7 +56,7 @@ import {
 import { toast } from "sonner";
 import { printOrderLabel, printBagLabel } from "@/components/print-label";
 import { AssignmentHistorySection } from "@/components/assignment-history";
-import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey } from "@workspace/api-client-react";
+import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getGetOrderAssignmentHistoryQueryKey } from "@workspace/api-client-react";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", "أسود", "رمادي", "بنفسجي", "بيج", "بني", "برتقالي", "وردي"];
 
@@ -115,10 +116,73 @@ export default function Orders() {
   const { data: customers } = useListCustomers();
   const { data: workers } = useListWorkers();
   const updateStatus = useUpdateOrderStatus();
+  const updateOrder = useUpdateOrder();
   const createOrder = useCreateOrder();
   const createCustomer = useCreateCustomer();
   const deleteOrder = useDeleteOrder();
   const [confirmDeleteOrderId, setConfirmDeleteOrderId] = React.useState<number | null>(null);
+
+  // Edit order dialog
+  const [editingOrder, setEditingOrder] = useState<Order | null>(null);
+  const [editForm, setEditForm] = useState({
+    workerId: "",
+    piecesCount: "",
+    bagColor: "",
+    price: "",
+    paidAmount: "",
+    currency: "USD" as "USD" | "LBP",
+    deliveryDate: "",
+    deliveryTime: "",
+    notes: "",
+  });
+
+  const openEdit = (order: Order) => {
+    setEditingOrder(order);
+    setEditForm({
+      workerId: order.workerId ? String(order.workerId) : "",
+      piecesCount: String(order.piecesCount ?? ""),
+      bagColor: order.bagColor || "",
+      price: String(Number(order.price) || ""),
+      paidAmount: String(Number(order.paidAmount) || 0),
+      currency: "USD",
+      deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
+      deliveryTime: order.deliveryTime || "",
+      notes: order.notes || "",
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingOrder) return;
+    const piecesCount = parseInt(editForm.piecesCount);
+    const price = toUsd(parseFloat(editForm.price), editForm.currency);
+    if (!piecesCount || piecesCount < 1) { toast.error("يرجى إدخال عدد القطع"); return; }
+    if (isNaN(price) || price < 0) { toast.error("يرجى إدخال السعر"); return; }
+    updateOrder.mutate(
+      {
+        id: editingOrder.id,
+        data: {
+          workerId: editForm.workerId ? parseInt(editForm.workerId) : undefined,
+          piecesCount,
+          bagColor: editForm.bagColor || undefined,
+          price,
+          paidAmount: editForm.paidAmount ? toUsd(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          deliveryDate: editForm.deliveryDate || undefined,
+          deliveryTime: editForm.deliveryTime || undefined,
+          notes: editForm.notes || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success("تم تعديل الطلبية بنجاح");
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(editingOrder.id) });
+          setEditingOrder(null);
+        },
+        onError: () => toast.error("حدث خطأ أثناء تعديل الطلبية"),
+      }
+    );
+  };
 
   // Barcode / name scan
   const [scanInput, setScanInput] = useState("");
@@ -613,6 +677,10 @@ export default function Orders() {
                               </Button>
                             </DropdownMenuTrigger>
                             <DropdownMenuContent align="end" className="w-48">
+                              <DropdownMenuItem onClick={() => openEdit(order)} className="gap-2 cursor-pointer">
+                                <Pencil className="w-4 h-4 text-muted-foreground" />
+                                تعديل الطلبية
+                              </DropdownMenuItem>
                               <DropdownMenuItem onClick={() => handlePrint(order)} className="gap-2 cursor-pointer">
                                 <Printer className="w-4 h-4 text-muted-foreground" />
                                 طباعة الملصق
@@ -920,6 +988,104 @@ export default function Orders() {
               تخطي
             </Button>
           </div>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit order dialog */}
+      <Dialog open={!!editingOrder} onOpenChange={open => { if (!open) setEditingOrder(null); }}>
+        <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <Pencil className="w-5 h-5 text-primary" />
+              تعديل الطلبية
+            </DialogTitle>
+          </DialogHeader>
+          {editingOrder && (
+            <div className="space-y-4">
+              <div className="text-sm text-muted-foreground -mt-2">
+                {editingOrder.customerName || "—"} · <span className="font-mono">{editingOrder.orderNumber}</span>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>العامل</Label>
+                <Select value={editForm.workerId} onValueChange={v => setEditForm(f => ({ ...f, workerId: v }))}>
+                  <SelectTrigger><SelectValue placeholder="اختر العامل..." /></SelectTrigger>
+                  <SelectContent>
+                    {workers?.filter(w => w.active).map(w => (
+                      <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>عدد القطع <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="1" value={editForm.piecesCount}
+                    onChange={e => setEditForm(f => ({ ...f, piecesCount: e.target.value }))} required />
+                </div>
+                <div className="space-y-1.5">
+                  <Label>لون الكيس</Label>
+                  <Select value={editForm.bagColor} onValueChange={v => setEditForm(f => ({ ...f, bagColor: v }))}>
+                    <SelectTrigger><SelectValue placeholder="اختر..." /></SelectTrigger>
+                    <SelectContent>
+                      {BAG_COLORS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label>السعر الكلي <span className="text-destructive">*</span></Label>
+                  <div className="flex gap-1">
+                    <Input type="number" min="0" step="0.5" value={editForm.price}
+                      onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} required className="flex-1" />
+                    <button type="button"
+                      onClick={() => setEditForm(f => ({ ...f, currency: f.currency === "USD" ? "LBP" : "USD" }))}
+                      className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80">
+                      {editForm.currency === "USD" ? "$" : "ل.ل"}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1.5">
+                  <Label>المبلغ المدفوع</Label>
+                  <Input type="number" min="0" step="0.5" value={editForm.paidAmount}
+                    onChange={e => setEditForm(f => ({ ...f, paidAmount: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>موعد التسليم <span className="text-muted-foreground text-xs font-normal">(اختياري)</span></Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={editForm.deliveryDate}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryDate: e.target.value }))} />
+                  <Input type="time" value={editForm.deliveryTime}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryTime: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label>ملاحظات</Label>
+                <Textarea rows={3} value={editForm.notes}
+                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} />
+              </div>
+
+              <p className="text-xs text-muted-foreground flex items-center gap-1.5">
+                <HardHat className="w-3.5 h-3.5 shrink-0" />
+                لتغيير الزبون، احذف الطلبية وأنشئ طلبية جديدة بالزبون الصحيح.
+              </p>
+
+              <DialogFooter className="gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setEditingOrder(null)}>
+                  إلغاء
+                </Button>
+                <Button type="button" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
+                  {updateOrder.isPending ? "جاري الحفظ..." : "حفظ التعديلات"}
+                </Button>
+              </DialogFooter>
+            </div>
+          )}
         </DialogContent>
       </Dialog>
     </div>

@@ -7,10 +7,11 @@ import {
   useListCustomers,
   useCreateCustomer,
   useUpdateOrderStatus,
+  useUpdateOrder,
   useScanOrderBarcode,
   OrderStatus,
 } from "@workspace/api-client-react";
-import { getListOrdersQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
+import { getListOrdersQueryKey, getScanOrderBarcodeQueryKey, getGetOrderAssignmentHistoryQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -19,6 +20,7 @@ import { Label } from "@/components/ui/label";
 import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Textarea } from "@/components/ui/textarea";
 import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
@@ -82,7 +84,7 @@ function StatusButtons({ order, isPending, onStatus, onClose }: {
   );
 }
 
-function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint }: {
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint, onEdit }: {
   order: AnyOrder;
   workers: Worker[];
   formatCurrency: (n: number) => string;
@@ -92,6 +94,7 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
   onStatus: (status: OrderStatus) => void;
   onClose?: () => void;
   onPrint?: (order: AnyOrder) => void;
+  onEdit?: (order: AnyOrder) => void;
 }) {
   return (
     <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
@@ -104,6 +107,15 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
           <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
         </div>
         <div className="flex items-center gap-1.5 shrink-0">
+          {onEdit && (
+            <button
+              className="text-muted-foreground hover:text-foreground p-1 rounded"
+              title="تعديل الطلبية"
+              onClick={() => onEdit(order)}
+            >
+              <Pencil className="w-4 h-4" />
+            </button>
+          )}
           <button
             className="text-muted-foreground hover:text-foreground p-1 rounded"
             title="طباعة"
@@ -205,13 +217,74 @@ export default function Reception() {
   });
 
   const updateStatus = useUpdateOrderStatus();
+  const updateOrder = useUpdateOrder();
   const [assigning, setAssigning] = useState<number | null>(null);
+
+  // Edit order dialog
+  const [editingOrder, setEditingOrder] = useState<AnyOrder | null>(null);
+  const [editForm, setEditForm] = useState({
+    piecesCount: "",
+    bagColor: "",
+    price: "",
+    paidAmount: "",
+    currency: "USD" as "USD" | "LBP",
+    deliveryDate: "",
+    deliveryTime: "",
+    notes: "",
+  });
+
+  const openEdit = (order: AnyOrder) => {
+    setEditingOrder(order);
+    setEditForm({
+      piecesCount: String(order.piecesCount ?? ""),
+      bagColor: order.bagColor || "",
+      price: String(Number(order.price) || ""),
+      paidAmount: String(Number(order.paidAmount) || 0),
+      currency: "USD",
+      deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
+      deliveryTime: order.deliveryTime || "",
+      notes: order.notes || "",
+    });
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingOrder) return;
+    const piecesCount = parseInt(editForm.piecesCount);
+    const price = toUsd(parseFloat(editForm.price), editForm.currency);
+    if (!piecesCount || piecesCount < 1) { toast.error("يرجى إدخال عدد القطع"); return; }
+    if (isNaN(price) || price < 0) { toast.error("يرجى إدخال السعر"); return; }
+    updateOrder.mutate(
+      {
+        id: editingOrder.id,
+        data: {
+          piecesCount,
+          bagColor: editForm.bagColor || undefined,
+          price,
+          paidAmount: editForm.paidAmount ? toUsd(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          deliveryDate: editForm.deliveryDate || undefined,
+          deliveryTime: editForm.deliveryTime || undefined,
+          notes: editForm.notes || undefined,
+        },
+      },
+      {
+        onSuccess: () => {
+          toast.success("تم تعديل الطلبية ✓");
+          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          setEditingOrder(null);
+        },
+        onError: () => toast.error("حدث خطأ أثناء التعديل"),
+      }
+    );
+  };
 
   const handleAssign = async (orderId: number, workerId: number | null) => {
     setAssigning(orderId);
     try {
       await assignWorker(orderId, workerId);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      // The assignment-history panel is cached for 5 minutes by default — without
+      // this it keeps showing the old worker/entry after a reassignment.
+      queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(orderId) });
       toast.success("تم تغيير العامل ✓");
     } catch { toast.error("حدث خطأ"); }
     finally { setAssigning(null); }
@@ -484,6 +557,13 @@ export default function Reception() {
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
                       className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      title="تعديل الطلبية"
+                      onClick={() => openEdit(order as AnyOrder)}
+                    >
+                      <Pencil className="w-4 h-4" />
+                    </button>
+                    <button
+                      className="text-muted-foreground hover:text-foreground p-1 rounded"
                       title="طباعة"
                       onClick={() => setPrintChoiceOrder(order as AnyOrder)}
                     >
@@ -532,6 +612,7 @@ export default function Reception() {
               onStatus={status => { changeStatus(scannedOrder.id, status); if (status === OrderStatus.delivered) closeScanDialog(); }}
               onClose={closeScanDialog}
               onPrint={setPrintChoiceOrder}
+              onEdit={openEdit}
             />
           )}
 
@@ -550,6 +631,7 @@ export default function Reception() {
                   onAssign={handleAssign}
                   onStatus={status => changeStatus(order.id, status)}
                   onPrint={setPrintChoiceOrder}
+                  onEdit={openEdit}
                 />
               ))}
             </div>
@@ -694,6 +776,88 @@ export default function Reception() {
           <Button variant="ghost" className="w-full mt-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
             تخطي
           </Button>
+        </DialogContent>
+      </Dialog>
+
+      {/* Edit order dialog */}
+      <Dialog open={!!editingOrder} onOpenChange={open => { if (!open) setEditingOrder(null); }}>
+        <DialogContent className="max-w-md" dir="rtl">
+          <DialogHeader>
+            <DialogTitle className="flex items-center gap-2">
+              <Pencil className="w-5 h-5 text-primary" />
+              تعديل الطلبية
+            </DialogTitle>
+          </DialogHeader>
+          {editingOrder && (
+            <div className="space-y-3 max-h-[65vh] overflow-y-auto pl-1">
+              <div className="text-sm text-muted-foreground -mt-1">
+                {editingOrder.customerName || "—"} · <span className="font-mono">{editingOrder.orderNumber}</span>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>عدد القطع <span className="text-destructive">*</span></Label>
+                  <Input type="number" min="1" value={editForm.piecesCount}
+                    onChange={e => setEditForm(f => ({ ...f, piecesCount: e.target.value }))} />
+                </div>
+                <div className="space-y-1">
+                  <Label>لون الكيس</Label>
+                  <Select value={editForm.bagColor} onValueChange={v => setEditForm(f => ({ ...f, bagColor: v }))}>
+                    <SelectTrigger><SelectValue placeholder="اختر..." /></SelectTrigger>
+                    <SelectContent>
+                      {BAG_COLORS.map(c => <SelectItem key={c} value={c}>{c}</SelectItem>)}
+                    </SelectContent>
+                  </Select>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1">
+                  <Label>السعر <span className="text-destructive">*</span></Label>
+                  <div className="flex gap-1">
+                    <Input type="number" min="0" value={editForm.price}
+                      onChange={e => setEditForm(f => ({ ...f, price: e.target.value }))} className="flex-1" />
+                    <button type="button"
+                      onClick={() => setEditForm(f => ({ ...f, currency: f.currency === "USD" ? "LBP" : "USD" }))}
+                      className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80">
+                      {editForm.currency === "USD" ? "$" : "ل.ل"}
+                    </button>
+                  </div>
+                </div>
+                <div className="space-y-1">
+                  <Label>المدفوع</Label>
+                  <Input type="number" min="0" value={editForm.paidAmount}
+                    onChange={e => setEditForm(f => ({ ...f, paidAmount: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label>موعد التسليم <span className="text-muted-foreground text-xs font-normal">(اختياري)</span></Label>
+                <div className="grid grid-cols-2 gap-2">
+                  <Input type="date" value={editForm.deliveryDate}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryDate: e.target.value }))} />
+                  <Input type="time" value={editForm.deliveryTime}
+                    onChange={e => setEditForm(f => ({ ...f, deliveryTime: e.target.value }))} />
+                </div>
+              </div>
+
+              <div className="space-y-1">
+                <Label>ملاحظات</Label>
+                <Textarea rows={3} value={editForm.notes}
+                  onChange={e => setEditForm(f => ({ ...f, notes: e.target.value }))} />
+              </div>
+
+              <p className="text-xs text-muted-foreground">
+                لتغيير الزبون أو العامل المسؤول، استخدم القائمة المخصصة لكل منهما في بطاقة الطلبية.
+              </p>
+            </div>
+          )}
+          <div className="flex gap-2 pt-2">
+            <Button className="flex-1" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
+              {updateOrder.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "حفظ التعديلات"}
+            </Button>
+            <Button variant="outline" onClick={() => setEditingOrder(null)}>إلغاء</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </div>

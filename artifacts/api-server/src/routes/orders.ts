@@ -221,7 +221,32 @@ router.patch("/orders/:id", async (req, res) => {
     const updateData: Record<string, unknown> = { ...rest };
     if (price !== undefined) updateData.price = String(price);
     if (paidAmount !== undefined) updateData.paidAmount = String(paidAmount);
-    const [order] = await db.update(ordersTable).set(updateData as any).where(eq(ordersTable.id, id)).returning();
+
+    const [order] = await db.transaction(async (tx) => {
+      const [current] = await tx.select().from(ordersTable).where(eq(ordersTable.id, id));
+      if (!current) return [null as any];
+
+      const [updated] = await tx.update(ordersTable).set(updateData as any).where(eq(ordersTable.id, id)).returning();
+
+      // Keep assignment history consistent even when the worker is changed
+      // through this general-purpose edit route (not just PATCH /:id/assign)
+      if ("workerId" in updateData && updateData.workerId !== current.workerId) {
+        const newWorkerId = (updateData.workerId as number | null | undefined) ?? null;
+        let workerName: string | null = null;
+        if (newWorkerId) {
+          const [w] = await tx.select().from(workersTable).where(eq(workersTable.id, newWorkerId));
+          workerName = w?.name ?? null;
+        }
+        await tx.insert(orderAssignmentsTable).values({
+          orderId: id,
+          workerId: newWorkerId,
+          workerName,
+        });
+      }
+
+      return [updated];
+    });
+
     if (!order) { res.status(404).json({ error: "Not found" }); return; }
 
     let customerName: string | null = null;

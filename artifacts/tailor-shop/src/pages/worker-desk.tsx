@@ -10,6 +10,7 @@ import {
 import {
   getListOrdersQueryKey,
   getScanOrderBarcodeQueryKey,
+  getGetOrderAssignmentHistoryQueryKey,
 } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
@@ -134,6 +135,9 @@ export default function WorkerDesk() {
       await assignWorker(orderId, workerId);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+      // The assignment-history panel is cached for 5 minutes by default — without
+      // this it keeps showing the old worker/entry after a reassignment.
+      queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(orderId) });
       toast.success("تم تغيير العامل");
     } catch {
       toast.error("حدث خطأ");
