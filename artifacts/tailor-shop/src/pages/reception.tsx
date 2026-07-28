@@ -205,6 +205,7 @@ export default function Reception() {
   const [savingPrice, setSavingPrice]   = useState(false);
   const [form, setForm] = useState({
     customerName: "",
+    newCustomerPhone: "",
     workerId: "",
     piecesCount: "1",
     bagColor: "",
@@ -360,6 +361,10 @@ export default function Reception() {
     finally { setSavingPrice(false); }
   };
 
+  const isNewCustomer =
+    form.customerName.trim().length > 0 &&
+    !customers.some(c => c.name.toLowerCase() === form.customerName.trim().toLowerCase());
+
   const handleCreate = async () => {
     const name = form.customerName.trim();
     if (!name || !form.piecesCount || !form.price) {
@@ -374,7 +379,8 @@ export default function Reception() {
       if (existing) {
         customerId = existing.id;
       } else {
-        const newC = await createCustomer.mutateAsync({ data: { name } });
+        const phone = form.newCustomerPhone.trim() || undefined;
+        const newC = await createCustomer.mutateAsync({ data: { name, phone } });
         customerId = newC.id;
       }
 
@@ -394,7 +400,7 @@ export default function Reception() {
 
       toast.success("تم إضافة الطلبية ✓");
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      setForm({ customerName: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", currency: form.currency, deliveryDate: "", deliveryTime: "", notes: "" });
+      setForm({ customerName: "", newCustomerPhone: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", currency: form.currency, deliveryDate: "", deliveryTime: "", notes: "" });
       setOpen(false);
       setPrintChoiceOrder(newOrder as AnyOrder);
     } catch {
@@ -675,7 +681,30 @@ export default function Reception() {
               <datalist id="customers-list">
                 {customers.map(c => <option key={c.id} value={c.name} />)}
               </datalist>
+              {isNewCustomer && (
+                <p className="text-xs text-primary flex items-center gap-1">
+                  <Plus className="w-3 h-3" />
+                  سيتم إضافة "{form.customerName.trim()}" كزبون جديد
+                </p>
+              )}
             </div>
+
+            {isNewCustomer && (
+              <div className="space-y-1 border border-primary/20 bg-primary/5 rounded-lg p-3">
+                <Label className="text-primary text-xs font-semibold flex items-center gap-1">
+                  <Plus className="w-3 h-3" />
+                  رقم هاتف الزبون الجديد
+                </Label>
+                <Input
+                  dir="ltr"
+                  placeholder="05xxxxxxxx"
+                  type="tel"
+                  value={form.newCustomerPhone}
+                  onChange={e => set("newCustomerPhone", e.target.value)}
+                />
+                <p className="text-xs text-muted-foreground">اختياري — يمكن إضافته لاحقاً من صفحة الزبائن</p>
+              </div>
+            )}
 
             <div className="space-y-1">
               <Label>العامل</Label>
