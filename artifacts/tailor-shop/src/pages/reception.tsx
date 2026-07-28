@@ -36,7 +36,7 @@ const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقا�
 
 function toUsd(amount: number, currency: "USD" | "LBP"): number {
   if (currency === "USD" || !amount) return amount;
-  return Math.round((amount / USD_TO_LBP) * 100) / 100;
+  return Math.round(((amount * 1000) / USD_TO_LBP) * 100) / 100;
 }
 
 async function assignWorker(orderId: number, workerId: number | null) {
@@ -706,7 +706,7 @@ export default function Reception() {
                     onClick={() => set("currency", form.currency === "USD" ? "LBP" : "USD")}
                     className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80"
                   >
-                    {form.currency === "USD" ? "$" : "ل.ل"}
+                    {form.currency === "USD" ? "$" : "ل.ل ×١٠٠٠"}
                   </button>
                 </div>
               </div>

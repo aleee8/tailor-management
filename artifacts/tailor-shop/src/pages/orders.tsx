@@ -21,7 +21,7 @@ import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 
 function toUsd(amount: number, currency: "USD" | "LBP"): number {
   if (currency === "USD" || !amount) return amount;
-  return Math.round((amount / 90_000) * 100) / 100;
+  return Math.round(((amount * 1000) / 90_000) * 100) / 100;
 }
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -886,7 +886,7 @@ export default function Orders() {
                     onClick={() => setForm(f => ({ ...f, currency: f.currency === "USD" ? "LBP" : "USD" }))}
                     className="px-2 rounded-md border text-xs font-bold w-14 bg-muted hover:bg-muted/80"
                   >
-                    {form.currency === "USD" ? "$" : "ل.ل"}
+                    {form.currency === "USD" ? "$" : "ل.ل ×١٠٠٠"}
                   </button>
                 </div>
               </div>
