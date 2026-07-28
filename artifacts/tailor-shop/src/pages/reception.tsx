@@ -34,9 +34,14 @@ import { AssignmentHistorySection } from "@/components/assignment-history";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
-function toUsd(amount: number, currency: "USD" | "LBP"): number {
-  if (currency === "USD" || !amount) return amount;
-  return Math.round(((amount * 1000) / USD_TO_LBP) * 100) / 100;
+/** Convert form input to the stored amount.
+ *  USD  → store as-is (dollars).
+ *  LBP  → multiply by 1000 (user types 100 → store 100 000 ل.ل), no rate conversion.
+ */
+function toStored(amount: number, currency: "USD" | "LBP"): number {
+  if (!amount) return 0;
+  if (currency === "LBP") return Math.round(amount * 1000);
+  return Math.round(amount * 100) / 100;
 }
 
 async function assignWorker(orderId: number, workerId: number | null) {
@@ -241,7 +246,7 @@ export default function Reception() {
       bagColor: order.bagColor || "",
       price: String(Number(order.price) || ""),
       paidAmount: String(Number(order.paidAmount) || 0),
-      currency: "USD",
+      currency: ((order as any).currency === "LBP" ? "LBP" : "USD") as "USD" | "LBP",
       deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
       deliveryTime: order.deliveryTime || "",
       notes: order.notes || "",
@@ -251,7 +256,7 @@ export default function Reception() {
   const handleSaveEdit = () => {
     if (!editingOrder) return;
     const piecesCount = parseInt(editForm.piecesCount);
-    const price = toUsd(parseFloat(editForm.price), editForm.currency);
+    const price = toStored(parseFloat(editForm.price), editForm.currency);
     if (!piecesCount || piecesCount < 1) { toast.error("يرجى إدخال عدد القطع"); return; }
     if (isNaN(price) || price < 0) { toast.error("يرجى إدخال السعر"); return; }
     updateOrder.mutate(
@@ -261,7 +266,8 @@ export default function Reception() {
           piecesCount,
           bagColor: editForm.bagColor || undefined,
           price,
-          paidAmount: editForm.paidAmount ? toUsd(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          paidAmount: editForm.paidAmount ? toStored(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          currency: editForm.currency,
           deliveryDate: editForm.deliveryDate || undefined,
           deliveryTime: editForm.deliveryTime || undefined,
           notes: editForm.notes || undefined,
@@ -348,8 +354,8 @@ export default function Reception() {
 
   const handleSavePrice = async (orderId: number) => {
     if (!editingPrice || editingPrice.orderId !== orderId) return;
-    const price = toUsd(Number(editingPrice.price), editingPrice.currency);
-    const paid  = toUsd(Number(editingPrice.paidAmount), editingPrice.currency);
+    const price = toStored(Number(editingPrice.price), editingPrice.currency);
+    const paid  = toStored(Number(editingPrice.paidAmount), editingPrice.currency);
     if (isNaN(price) || price < 0) { toast.error("السعر غير صالح"); return; }
     setSavingPrice(true);
     try {
@@ -390,8 +396,9 @@ export default function Reception() {
           workerId: form.workerId ? parseInt(form.workerId) : undefined,
           piecesCount: parseInt(form.piecesCount),
           bagColor: form.bagColor || undefined,
-          price: toUsd(Number(form.price), form.currency),
-          paidAmount: toUsd(Number(form.paidAmount || 0), form.currency),
+          price: toStored(Number(form.price), form.currency),
+          paidAmount: toStored(Number(form.paidAmount || 0), form.currency),
+          currency: form.currency,
           deliveryDate: form.deliveryDate || undefined,
           deliveryTime: form.deliveryTime || undefined,
           notes: form.notes || undefined,

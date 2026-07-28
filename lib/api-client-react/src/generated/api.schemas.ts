@@ -102,6 +102,7 @@ export interface Order {
   deliveryTime?: string | null;
   price: number;
   paidAmount: number;
+  currency: string;
   /** @nullable */
   notes?: string | null;
   createdAt: string;
@@ -119,6 +120,7 @@ export interface OrderInput {
   price: number;
   /** @minimum 0 */
   paidAmount?: number;
+  currency?: 'USD' | 'LBP';
   notes?: string;
 }
 
@@ -142,6 +144,7 @@ export interface OrderUpdate {
   deliveryTime?: string;
   price?: number;
   paidAmount?: number;
+  currency?: 'USD' | 'LBP';
   notes?: string;
 }
 

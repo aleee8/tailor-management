@@ -19,9 +19,14 @@ import { useCurrency, USD_TO_LBP } from "@/lib/currency";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 
-function toUsd(amount: number, currency: "USD" | "LBP"): number {
-  if (currency === "USD" || !amount) return amount;
-  return Math.round(((amount * 1000) / 90_000) * 100) / 100;
+/** Convert form input to the stored amount.
+ *  USD  → store as-is (dollars).
+ *  LBP  → multiply by 1000 (user types 100 → store 100 000 ل.ل), no rate conversion.
+ */
+function toStored(amount: number, currency: "USD" | "LBP"): number {
+  if (!amount) return 0;
+  if (currency === "LBP") return Math.round(amount * 1000);
+  return Math.round(amount * 100) / 100;
 }
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -144,7 +149,7 @@ export default function Orders() {
       bagColor: order.bagColor || "",
       price: String(Number(order.price) || ""),
       paidAmount: String(Number(order.paidAmount) || 0),
-      currency: "USD",
+      currency: (order.currency === "LBP" ? "LBP" : "USD") as "USD" | "LBP",
       deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
       deliveryTime: order.deliveryTime || "",
       notes: order.notes || "",
@@ -154,7 +159,7 @@ export default function Orders() {
   const handleSaveEdit = () => {
     if (!editingOrder) return;
     const piecesCount = parseInt(editForm.piecesCount);
-    const price = toUsd(parseFloat(editForm.price), editForm.currency);
+    const price = toStored(parseFloat(editForm.price), editForm.currency);
     if (!piecesCount || piecesCount < 1) { toast.error("يرجى إدخال عدد القطع"); return; }
     if (isNaN(price) || price < 0) { toast.error("يرجى إدخال السعر"); return; }
     updateOrder.mutate(
@@ -165,7 +170,8 @@ export default function Orders() {
           piecesCount,
           bagColor: editForm.bagColor || undefined,
           price,
-          paidAmount: editForm.paidAmount ? toUsd(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          paidAmount: editForm.paidAmount ? toStored(parseFloat(editForm.paidAmount), editForm.currency) : 0,
+          currency: editForm.currency,
           deliveryDate: editForm.deliveryDate || undefined,
           deliveryTime: editForm.deliveryTime || undefined,
           notes: editForm.notes || undefined,
@@ -289,7 +295,7 @@ export default function Orders() {
 
   const doCreateOrder = (customerId?: number) => {
     const piecesCount = parseInt(form.piecesCount);
-    const price = toUsd(parseFloat(form.price), form.currency);
+    const price = toStored(parseFloat(form.price), form.currency);
     createOrder.mutate(
       {
         data: {
@@ -300,7 +306,8 @@ export default function Orders() {
           bagColor: form.bagColor || undefined,
           deliveryDate: form.deliveryDate || undefined,
           deliveryTime: form.deliveryTime || undefined,
-          paidAmount: form.paidAmount ? toUsd(parseFloat(form.paidAmount), form.currency) : undefined,
+          paidAmount: form.paidAmount ? toStored(parseFloat(form.paidAmount), form.currency) : undefined,
+          currency: form.currency,
           notes: form.notes || undefined,
         }
       },

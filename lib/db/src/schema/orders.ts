@@ -16,8 +16,9 @@ export const ordersTable = pgTable("orders", {
   status: orderStatusEnum("status").notNull().default("pending"),
   deliveryDate: text("delivery_date"),
   deliveryTime: text("delivery_time"),
-  price: numeric("price", { precision: 10, scale: 2 }).notNull().default("0"),
-  paidAmount: numeric("paid_amount", { precision: 10, scale: 2 }).notNull().default("0"),
+  price: numeric("price", { precision: 12, scale: 2 }).notNull().default("0"),
+  paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0"),
+  currency: text("currency").notNull().default("USD"),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

@@ -383,6 +383,7 @@ export const CreateOrderBody = zod.object({
   "deliveryTime": zod.string().optional(),
   "price": zod.number().min(createOrderBodyPriceMin),
   "paidAmount": zod.number().min(createOrderBodyPaidAmountMin).optional(),
+  "currency": zod.enum(["USD", "LBP"]).optional(),
   "notes": zod.string().optional()
 })
 
@@ -401,6 +402,7 @@ export const CreateOrderResponse = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })
@@ -428,6 +430,7 @@ export const GetOrderResponse = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })
@@ -450,6 +453,7 @@ export const UpdateOrderBody = zod.object({
   "deliveryTime": zod.string().optional(),
   "price": zod.number().optional(),
   "paidAmount": zod.number().optional(),
+  "currency": zod.enum(["USD", "LBP"]).optional(),
   "notes": zod.string().optional()
 })
 
@@ -468,6 +472,7 @@ export const UpdateOrderResponse = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })

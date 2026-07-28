@@ -129,9 +129,20 @@ const CSS = `
   }
 `;
 
+// ── Currency-aware formatter for print ───────────────────────────────────────
+function printFmt(amount: number, currency?: string | null): string {
+  if (!amount && amount !== 0) return "---";
+  if (currency === "LBP") {
+    return `ل.ل ${Math.round(amount).toLocaleString("ar-u-nu-latn")}`;
+  }
+  // USD — show 2 decimals only when there are cents
+  return amount % 1 === 0 ? `$${amount.toFixed(0)}` : `$${amount.toFixed(2)}`;
+}
+
 // ── Bag label — shop name / phone / customer name / pieces / delivery / price / barcode
-export function printBagLabel(order: Order) {
+export function printBagLabel(order: Order & { currency?: string }) {
   const widthMm     = getPaperWidthMm();
+  const cur         = order.currency || "USD";
   const price       = Number(order.price);
   const paid        = Number(order.paidAmount);
   const remaining   = price - paid;
@@ -162,15 +173,16 @@ export function printBagLabel(order: Order) {
     <div class="name">${order.customerName || "غير محدد"}</div>
     <div class="row"><span class="lbl">عدد القطع: </span>${order.piecesCount} قطع</div>
     <div class="row"><span class="lbl">موعد التسليم: </span>${deliveryStr}</div>
-    <div class="row"><span class="lbl">السعر: </span>${price > 0 ? price.toFixed(0) : "---"}</div>
-    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي: </span>${remaining.toFixed(0)}</div>` : ""}
+    <div class="row"><span class="lbl">السعر: </span>${price > 0 ? printFmt(price, cur) : "---"}</div>
+    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي: </span>${printFmt(remaining, cur)}</div>` : ""}
     <div class="barcode-wrap">${barcodeSvg}</div>`,
     `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
 }
 
 // ── Customer receipt — name / استلام / تسليم / price / remaining / barcode ───
-export function printOrderLabel(order: Order) {
+export function printOrderLabel(order: Order & { currency?: string }) {
+  const cur         = order.currency || "USD";
   const price       = Number(order.price);
   const paid        = Number(order.paidAmount);
   const remaining   = price - paid;
@@ -198,8 +210,8 @@ export function printOrderLabel(order: Order) {
     <div class="customer-box" style="font-size:12pt">${order.customerName || "غير محدد"}</div>
     <div class="row"><span class="lbl">الاستلام: </span>${receivedStr}</div>
     <div class="row"><span class="lbl">التسليم: </span>${deliveryStr}</div>
-    <div class="row"><span class="lbl">السعر: </span>${price > 0 ? price.toFixed(0) : "---"}</div>
-    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي: </span>${remaining.toFixed(0)}</div>` : ""}
+    <div class="row"><span class="lbl">السعر: </span>${price > 0 ? printFmt(price, cur) : "---"}</div>
+    ${remaining > 0 ? `<div class="row"><span class="lbl">المتبقي: </span>${printFmt(remaining, cur)}</div>` : ""}
     <div class="barcode-wrap">${barcodeSvg}</div>`,
     BODY_CSS,
   );

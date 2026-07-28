@@ -31,6 +31,7 @@ function mapOrder(o: any, customerName?: string | null, workerName?: string | nu
     deliveryTime: o.deliveryTime ?? null,
     price: Number(o.price),
     paidAmount: Number(o.paidAmount),
+    currency: o.currency ?? "USD",
     notes: o.notes,
     createdAt: o.createdAt instanceof Date ? o.createdAt.toISOString() : o.createdAt,
   };
