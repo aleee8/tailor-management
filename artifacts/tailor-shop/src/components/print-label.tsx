@@ -129,20 +129,18 @@ const CSS = `
   }
 `;
 
-// ── Bag label — name / pieces / delivery / total price / متبقي ───────────────
+// ── Bag label — shop name / phone / customer name / pieces / delivery ─────────
 export function printBagLabel(order: Order) {
-  const price     = Number(order.price);
-  const paid      = Number(order.paidAmount);
-  const remaining = price - paid;
-  const widthMm   = getPaperWidthMm();
-
+  const widthMm = getPaperWidthMm();
   const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
 
   printInPage(
     `<style>
       * { box-sizing:border-box; margin:0; padding:0; }
       body { font-family:'Noto Sans Arabic',Arial,sans-serif; color:#000; }
-      .name {
+      .shop  { font-size:13pt; font-weight:bold; text-align:center; margin-bottom:0.5mm; }
+      .phone { font-size:10pt; text-align:center; margin-bottom:3mm; }
+      .name  {
         font-size:17pt; font-weight:bold; text-align:center;
         border:2px solid #000; padding:2mm; margin-bottom:3mm;
         word-break:break-word;
@@ -155,29 +153,18 @@ export function printBagLabel(order: Order) {
       }
       .lbl { font-weight:bold; white-space:nowrap; }
       .val { text-align:left; word-break:break-word; }
-      .big {
-        text-align:center; font-size:15pt; font-weight:bold;
-        border-top:2px solid #000; margin-top:2mm; padding-top:2mm;
-      }
-      .rem {
-        text-align:center; font-size:12pt; font-weight:bold; padding-top:1mm;
-      }
     </style>
+    <div class="shop">الدنون للخياطة</div>
+    <div class="phone">70121710</div>
     <div class="name">${order.customerName || "غير محدد"}</div>
     <div class="row"><span class="lbl">عدد القطع</span><span class="val">${order.piecesCount} قطع</span></div>
-    <div class="row"><span class="lbl">موعد التسليم</span><span class="val">${deliveryStr}</span></div>
-    <div class="big">المبلغ الكلي: ${price > 0 ? price.toFixed(0) : "---"}</div>
-    ${remaining > 0
-      ? `<div class="rem">المتبقي: ${remaining.toFixed(0)}</div>`
-      : price > 0 ? `<div class="rem">✓ مدفوع بالكامل</div>` : ""}`,
+    <div class="row"><span class="lbl">موعد التسليم</span><span class="val">${deliveryStr}</span></div>`,
     `font-family:'Noto Sans Arabic',Arial,sans-serif;color:#000;width:${widthMm}mm;padding:2mm 3mm;`,
   );
 }
 
-// ── Customer receipt — name / استلام / تسليم / price / barcode ───────────────
+// ── Customer receipt — name / استلام / تسليم ────────────────────────────────
 export function printOrderLabel(order: Order) {
-  const price = Number(order.price);
-
   const receivedStr = order.createdAt
     ? new Intl.DateTimeFormat("ar-SA", {
         day: "2-digit", month: "2-digit", year: "2-digit",
@@ -186,14 +173,10 @@ export function printOrderLabel(order: Order) {
     : "---";
 
   const deliveryStr = order.deliveryDate ? formatDate(order.deliveryDate) : "---";
-  const barcodeSvg  = renderBarcodeSvg(order.orderNumber, 52);
 
   printInPage(
     `<style>
       ${CSS}
-      .cust-price {
-        text-align: center; font-size: 16pt; font-weight: bold; margin: 3mm 0 1mm;
-      }
       .cust-row {
         display: flex; justify-content: space-between;
         font-size: 11pt; padding: 1.5mm 0; border-bottom: 1px dotted #aaa;
@@ -204,9 +187,7 @@ export function printOrderLabel(order: Order) {
     <div class="sub">وصل زبون</div>
     <div class="customer-box">${order.customerName || "غير محدد"}</div>
     <div class="cust-row"><span class="cust-lbl">الاستلام</span><span>${receivedStr}</span></div>
-    <div class="cust-row"><span class="cust-lbl">التسليم</span><span>${deliveryStr}</span></div>
-    <div class="cust-price">${price > 0 ? price.toFixed(0) + " ل.ل" : "---"}</div>
-    <div class="barcode-wrap">${barcodeSvg}</div>`,
+    <div class="cust-row"><span class="cust-lbl">التسليم</span><span>${deliveryStr}</span></div>`,
     BODY_CSS,
   );
 }
