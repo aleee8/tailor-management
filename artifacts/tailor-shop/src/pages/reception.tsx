@@ -43,6 +43,12 @@ function toStored(amount: number, currency: "USD" | "LBP"): number {
   if (currency === "LBP") return Math.round(amount * 1000);
   return Math.round(amount * 100) / 100;
 }
+/** Reverse of toStored — converts DB value back to what the user should see in the input */
+function fromStored(amount: number, currency: "USD" | "LBP"): string {
+  if (!amount) return "0";
+  if (currency === "LBP") return String(Math.round(amount / 1000));
+  return String(amount);
+}
 
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
@@ -244,9 +250,9 @@ export default function Reception() {
     setEditForm({
       piecesCount: String(order.piecesCount ?? ""),
       bagColor: order.bagColor || "",
-      price: String(Number(order.price) || ""),
-      paidAmount: String(Number(order.paidAmount) || 0),
       currency: ((order as any).currency === "LBP" ? "LBP" : "USD") as "USD" | "LBP",
+      price: fromStored(Number(order.price), (order as any).currency === "LBP" ? "LBP" : "USD"),
+      paidAmount: fromStored(Number(order.paidAmount), (order as any).currency === "LBP" ? "LBP" : "USD"),
       deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
       deliveryTime: order.deliveryTime || "",
       notes: order.notes || "",
@@ -569,7 +575,7 @@ export default function Reception() {
                         )}
                         <button
                           className="mr-auto text-muted-foreground hover:text-foreground"
-                          onClick={() => setEditingPrice({ orderId: order.id, price: String(Number(order.price)), paidAmount: String(Number(order.paidAmount)), currency: "USD" })}
+                          onClick={() => { const cur = ((order as any).currency === "LBP" ? "LBP" : "USD") as "USD"|"LBP"; setEditingPrice({ orderId: order.id, price: fromStored(Number(order.price), cur), paidAmount: fromStored(Number(order.paidAmount), cur), currency: cur }); }}
                         >
                           <Pencil className="w-3 h-3" />
                         </button>

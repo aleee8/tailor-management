@@ -28,6 +28,12 @@ function toStored(amount: number, currency: "USD" | "LBP"): number {
   if (currency === "LBP") return Math.round(amount * 1000);
   return Math.round(amount * 100) / 100;
 }
+/** Reverse of toStored — converts DB value back to what the user should see in the input */
+function fromStored(amount: number, currency: "USD" | "LBP"): string {
+  if (!amount) return "0";
+  if (currency === "LBP") return String(Math.round(amount / 1000));
+  return String(amount);
+}
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -147,9 +153,9 @@ export default function Orders() {
       workerId: order.workerId ? String(order.workerId) : "",
       piecesCount: String(order.piecesCount ?? ""),
       bagColor: order.bagColor || "",
-      price: String(Number(order.price) || ""),
-      paidAmount: String(Number(order.paidAmount) || 0),
       currency: (order.currency === "LBP" ? "LBP" : "USD") as "USD" | "LBP",
+      price: fromStored(Number(order.price), order.currency === "LBP" ? "LBP" : "USD"),
+      paidAmount: fromStored(Number(order.paidAmount), order.currency === "LBP" ? "LBP" : "USD"),
       deliveryDate: order.deliveryDate ? order.deliveryDate.slice(0, 10) : "",
       deliveryTime: order.deliveryTime || "",
       notes: order.notes || "",
