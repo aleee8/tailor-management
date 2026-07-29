@@ -1,6 +1,6 @@
 import { pgTable, serial, text, boolean, timestamp, numeric } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod/v4";
+import { z } from "zod";
 
 export const workersTable = pgTable("workers", {
   id: serial("id").primaryKey(),
@@ -13,5 +13,5 @@ export const workersTable = pgTable("workers", {
 });
 
 export const insertWorkerSchema = createInsertSchema(workersTable).omit({ id: true, createdAt: true });
-export type InsertWorker = z.infer<typeof insertWorkerSchema>;
+export type InsertWorker = (typeof insertWorkerSchema extends { parse: (x: any) => infer O } ? O : never);
 export type Worker = typeof workersTable.$inferSelect;

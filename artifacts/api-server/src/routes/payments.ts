@@ -31,7 +31,7 @@ router.post("/payments", async (req, res) => {
       return [p];
     });
 
-    res.status(201).json({ ...payment, amount: Number(payment.amount), createdAt: payment.createdAt.toISOString() });
+    res.status(201).json({ ...payment, amount: Number(payment.amount), createdAt: payment.createdAt instanceof Date ? payment.createdAt.toISOString() : payment.createdAt });
   } catch (err) {
     req.log.error({ err }, "Error creating payment");
     res.status(500).json({ error: "Internal server error" });
@@ -47,7 +47,7 @@ router.get("/payments/order/:orderId", async (req, res) => {
       .from(paymentsTable)
       .where(eq(paymentsTable.orderId, orderId))
       .orderBy(desc(paymentsTable.createdAt));
-    res.json(payments.map((p) => ({ ...p, amount: Number(p.amount), createdAt: p.createdAt.toISOString() })));
+    res.json(payments.map((p) => ({ ...p, amount: Number(p.amount), createdAt: p.createdAt instanceof Date ? p.createdAt.toISOString() : p.createdAt })));
   } catch (err) {
     req.log.error({ err }, "Error listing payments");
     res.status(500).json({ error: "Internal server error" });

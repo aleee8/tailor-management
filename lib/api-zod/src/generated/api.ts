@@ -135,6 +135,7 @@ export const GetCustomerOrdersResponseItem = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })
@@ -358,6 +359,7 @@ export const ListOrdersResponseItem = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })
@@ -510,6 +512,7 @@ export const ScanOrderBarcodeResponse = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })
@@ -625,6 +628,7 @@ export const GetRecentOrdersResponseItem = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })
@@ -661,6 +665,7 @@ export const GetOverdueOrdersResponseItem = zod.object({
   "deliveryTime": zod.string().nullish(),
   "price": zod.number(),
   "paidAmount": zod.number(),
+  "currency": zod.string(),
   "notes": zod.string().nullish(),
   "createdAt": zod.string()
 })

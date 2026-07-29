@@ -25,14 +25,25 @@ import {
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatOrderAmount } from "@/lib/currency";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { AssignmentHistorySection } from "@/components/assignment-history";
 
-type PriceEdit = { orderId: number; price: string; paidAmount: string };
+type PriceEdit = { orderId: number; price: string; paidAmount: string; currency: "USD" | "LBP" };
+
+function toStored(amount: number, currency: "USD" | "LBP"): number {
+  if (!amount) return 0;
+  if (currency === "LBP") return Math.round(amount * 1000);
+  return Math.round(amount * 100) / 100;
+}
+function fromStored(amount: number, currency: "USD" | "LBP"): string {
+  if (!amount) return "0";
+  if (currency === "LBP") return String(Math.round(amount / 1000));
+  return String(amount);
+}
 
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
@@ -47,7 +58,7 @@ async function assignWorker(orderId: number, workerId: number | null) {
   if (!res.ok) throw new Error("failed");
 }
 
-async function patchPrice(orderId: number, price: number, paidAmount: number) {
+async function patchPrice(orderId: number, price: number, paidAmount: number, currency: "USD" | "LBP") {
   const token = getStoredToken();
   const res = await fetch(`/api/orders/${orderId}/price`, {
     method: "PATCH",
@@ -55,7 +66,7 @@ async function patchPrice(orderId: number, price: number, paidAmount: number) {
       "Content-Type": "application/json",
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ price, paidAmount }),
+    body: JSON.stringify({ price, paidAmount, currency }),
   });
   if (!res.ok) throw new Error("failed");
 }
@@ -148,12 +159,12 @@ export default function WorkerDesk() {
 
   const handleSavePrice = async (orderId: number) => {
     if (!editingPrice || editingPrice.orderId !== orderId) return;
-    const price = Number(editingPrice.price);
-    const paidAmount = Number(editingPrice.paidAmount);
+    const price = toStored(Number(editingPrice.price), editingPrice.currency);
+    const paidAmount = toStored(Number(editingPrice.paidAmount), editingPrice.currency);
     if (isNaN(price) || price < 0) { toast.error("السعر غير صالح"); return; }
     setSavingPrice(true);
     try {
-      await patchPrice(orderId, price, paidAmount);
+      await patchPrice(orderId, price, paidAmount, editingPrice.currency);
       queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
       if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
       toast.success("تم تحديث السعر ✓");
@@ -165,8 +176,10 @@ export default function WorkerDesk() {
     }
   };
 
-  const startEditPrice = (order: { id: number; price: number | string; paidAmount: number | string }) =>
-    setEditingPrice({ orderId: order.id, price: String(Number(order.price)), paidAmount: String(Number(order.paidAmount)) });
+  const startEditPrice = (order: { id: number; price: number | string; paidAmount: number | string; currency?: string | null }) => {
+    const cur = (order.currency === "LBP" ? "LBP" : "USD") as "USD" | "LBP";
+    setEditingPrice({ orderId: order.id, price: fromStored(Number(order.price), cur), paidAmount: fromStored(Number(order.paidAmount), cur), currency: cur });
+  };
 
   return (
     <div dir="rtl" className="min-h-screen bg-muted/30 pb-10">
@@ -357,9 +370,9 @@ export default function WorkerDesk() {
                   </div>
                 ) : (
                   <div className="flex items-center gap-2">
-                    <span className="font-bold text-base">{formatCurrency(Number(scannedOrder.price))}</span>
+                    <span className="font-bold text-base">{formatOrderAmount(Number(scannedOrder.price), (scannedOrder as any).currency)}</span>
                     {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
-                      <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(scannedOrder.price) - Number(scannedOrder.paidAmount))}</span>
+                      <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(scannedOrder.price) - Number(scannedOrder.paidAmount), (scannedOrder as any).currency)}</span>
                     )}
                     <Button variant="ghost" size="icon" className="h-7 w-7 mr-auto" onClick={() => startEditPrice(scannedOrder)}>
                       <Pencil className="w-3.5 h-3.5" />
@@ -503,9 +516,9 @@ export default function WorkerDesk() {
                   </div>
                 ) : (
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+                    <span className="font-semibold">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
                     {Number(order.price) > Number(order.paidAmount) && (
-                      <span className="text-rose-500 text-xs">متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}</span>
+                      <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
                     )}
                     <Button variant="ghost" size="icon" className="h-6 w-6 mr-auto" onClick={() => startEditPrice(order)}>
                       <Pencil className="w-3 h-3 text-muted-foreground" />

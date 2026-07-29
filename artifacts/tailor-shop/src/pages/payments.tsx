@@ -18,7 +18,7 @@ import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { formatDate } from "@/lib/utils";
-import { useCurrency } from "@/lib/currency";
+import { useCurrency, formatOrderAmount } from "@/lib/currency";
 import { Wallet, Search, ArrowDownRight, CreditCard, HardHat, Clock, Trash2, CalendarDays } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
@@ -238,9 +238,9 @@ export default function Payments() {
                             <div className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</div>
                           </td>
                           <td className="p-4 font-medium">{order.customerName || "زبون غير مسجل"}</td>
-                          <td className="p-4">{formatCurrency(order.price)}</td>
-                          <td className="p-4 text-muted-foreground">{formatCurrency(order.paidAmount)}</td>
-                          <td className="p-4 font-bold text-rose-500">{formatCurrency(remaining)}</td>
+                          <td className="p-4">{formatOrderAmount(order.price, (order as any).currency)}</td>
+                          <td className="p-4 text-muted-foreground">{formatOrderAmount(order.paidAmount, (order as any).currency)}</td>
+                          <td className="p-4 font-bold text-rose-500">{formatOrderAmount(remaining, (order as any).currency)}</td>
                           <td className="p-4">
                             <div className="flex gap-1.5">
                               <Button size="sm" className="flex-1 gap-2" variant="outline" onClick={() => openPaymentDialog(order)}>

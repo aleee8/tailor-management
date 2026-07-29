@@ -1,6 +1,6 @@
 import { pgTable, serial, integer, numeric, text, timestamp } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
-import { z } from "zod/v4";
+import { z } from "zod";
 import { ordersTable } from "./orders";
 
 export const paymentsTable = pgTable("payments", {
@@ -12,5 +12,5 @@ export const paymentsTable = pgTable("payments", {
 });
 
 export const insertPaymentSchema = createInsertSchema(paymentsTable).omit({ id: true, createdAt: true });
-export type InsertPayment = z.infer<typeof insertPaymentSchema>;
+export type InsertPayment = (typeof insertPaymentSchema extends { parse: (x: any) => infer O } ? O : never);
 export type Payment = typeof paymentsTable.$inferSelect;
