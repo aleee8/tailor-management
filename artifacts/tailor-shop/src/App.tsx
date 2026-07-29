@@ -19,7 +19,8 @@ import ScanBarcode from '@/pages/scan';
 import Login      from '@/pages/login';
 import Reception  from '@/pages/reception';
 import ReceptionCustomers from '@/pages/reception-customers';
-import WorkerDesk from '@/pages/worker-desk';
+import WorkerDesk from
+import WorkerPortal from '@/pages/worker-desk';
 import WorkerPortal from '@/pages/worker-portal';
 
 const queryClient = new QueryClient({
@@ -129,6 +130,7 @@ function Router() {
               <Route path="/reports"  component={Reports} />
               <Route path="/scan"     component={ScanBarcode} />
               <Route path="/tafseel" component={Tafseel} />
+              <Route path="/worker-portal" component={WorkerPortal} />
               <Route path="/worker-portal" component={WorkerPortal} />
               <Route component={NotFound} />
             </Switch>
