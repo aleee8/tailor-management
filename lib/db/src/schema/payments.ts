@@ -6,7 +6,10 @@ import { ordersTable } from "./orders";
 export const paymentsTable = pgTable("payments", {
   id: serial("id").primaryKey(),
   orderId: integer("order_id").notNull().references(() => ordersTable.id),
-  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  // precision must match orders.price/paid_amount (12,2) — LBP amounts are stored
+  // raw (input ×1000), so a large LBP order overflows numeric(10,2) and the
+  // payment insert throws while the order itself saves fine.
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

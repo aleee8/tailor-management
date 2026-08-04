@@ -520,8 +520,12 @@ router.patch("/orders/:id/confirm-delivery", async (req, res) => {
 router.delete("/orders/:id", async (req, res) => {
   try {
     const { id } = DeleteOrderParams.parse(req.params);
-    await db.delete(paymentsTable).where(eq(paymentsTable.orderId, id));
-    await db.delete(ordersTable).where(eq(ordersTable.id, id));
+    // payments has no ON DELETE CASCADE, so its rows must go first — wrap both in
+    // a transaction or a failure on the second leaves the ledger already gutted.
+    await db.transaction(async (tx) => {
+      await tx.delete(paymentsTable).where(eq(paymentsTable.orderId, id));
+      await tx.delete(ordersTable).where(eq(ordersTable.id, id));
+    });
     res.status(204).send();
   } catch (err) {
     req.log.error({ err }, "Error deleting order");

@@ -8,6 +8,10 @@ import { authMiddleware } from "./middleware/auth";
 
 const app: Express = express();
 
+// Replit terminates TLS at a proxy, so without this req.ip is the proxy hop and
+// the login throttle in routes/auth.ts would bucket every user together.
+app.set("trust proxy", 1);
+
 app.use(
   pinoHttp({
     logger,

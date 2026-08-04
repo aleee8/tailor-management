@@ -1,5 +1,6 @@
 import app from "./app";
 import { logger } from "./lib/logger";
+import { purgeExpiredSessions } from "./lib/sessions";
 
 const rawPort = process.env["PORT"];
 
@@ -22,4 +23,12 @@ app.listen(port, (err) => {
   }
 
   logger.info({ port }, "Server listening");
+
+  // Expired session rows are only removed lazily on lookup, so sweep them
+  // periodically to stop the table growing without bound.
+  const sweep = () => {
+    purgeExpiredSessions().catch((err) => logger.error({ err }, "Failed to purge expired sessions"));
+  };
+  sweep();
+  setInterval(sweep, 6 * 60 * 60 * 1000).unref();
 });

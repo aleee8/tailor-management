@@ -158,10 +158,10 @@ export default function Dashboard() {
                     <div className="flex items-center justify-between p-4 rounded-xl border border-border/60 hover:bg-muted/50 hover:shadow-sm transition-all cursor-pointer group">
                       <div className="flex items-center gap-4">
                         <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
-                          {order.customerName.charAt(0)}
+                          {(order.customerName || "؟").charAt(0)}
                         </div>
                         <div>
-                          <p className="font-semibold">{order.customerName}</p>
+                          <p className="font-semibold">{order.customerName || "—"}</p>
                           <p className="text-sm text-muted-foreground flex items-center gap-2">
                             <span className="font-mono text-xs text-primary/80">{order.orderNumber}</span>
                             <span className="text-muted-foreground/50">·</span>

@@ -64,14 +64,14 @@ const WORKER_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "GET",   pathPattern: /^\/worker-hours.*/ },
 ];
 
-export function authMiddleware(req: Request, res: Response, next: NextFunction) {
+export async function authMiddleware(req: Request, res: Response, next: NextFunction) {
   const { method, path } = req;
 
   // Public routes
   if (PUBLIC.some(p => p.method === method && p.path === path)) return next();
 
   const token = extractToken(req);
-  const session = token ? getSession(token) : null;
+  const session = token ? await getSession(token) : null;
   if (!session) return res.status(401).json({ error: "يجب تسجيل الدخول أولاً" });
 
   req.sessionData = session;

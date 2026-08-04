@@ -10,8 +10,11 @@ export const workerHoursTable = pgTable("worker_hours", {
   fromTime: text("from_time").notNull(),   // e.g. "08:00"
   toTime: text("to_time").notNull(),       // e.g. "14:30"
   hoursWorked: numeric("hours_worked", { precision: 5, scale: 2 }).notNull(),
-  hourlyRate: numeric("hourly_rate", { precision: 10, scale: 2 }).notNull(),
-  amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  // LBP wages are stored raw (input ×1000, same convention as orders), so these
+  // need the same headroom as orders.price — numeric(10,2) overflows on large
+  // LBP rates and the insert throws.
+  hourlyRate: numeric("hourly_rate", { precision: 12, scale: 2 }).notNull(),
+  amount: numeric("amount", { precision: 12, scale: 2 }).notNull(),
   currency: text("currency").notNull().default("USD"),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
