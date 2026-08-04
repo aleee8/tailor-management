@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { db, customersTable, ordersTable } from "@workspace/db";
-import { eq, ilike, or, sql, desc } from "drizzle-orm";
+import { eq, ilike, or, sql, desc, and } from "drizzle-orm";
 import {
   ListCustomersQueryParams,
   CreateCustomerBody,
@@ -19,23 +19,32 @@ router.get("/customers", async (req, res) => {
     const query = ListCustomersQueryParams.safeParse(req.query);
     const search = query.success ? query.data.search : undefined;
 
-    let customers;
-    if (search) {
-      customers = await db
-        .select()
-        .from(customersTable)
-        .where(or(ilike(customersTable.name, `%${search}%`), ilike(customersTable.phone, `%${search}%`)))
-        .orderBy(desc(customersTable.createdAt));
-    } else {
-      customers = await db.select().from(customersTable).orderBy(desc(customersTable.createdAt));
-    }
+    // Delivery accounts only browse the customers they personally added,
+    // not the whole customer book.
+    const deliveryScope = req.sessionData?.role === "delivery"
+      ? eq(customersTable.addedByRole, "delivery")
+      : undefined;
+
+    const customers = await db
+      .select()
+      .from(customersTable)
+      .where(
+        and(
+          search ? or(ilike(customersTable.name, `%${search}%`), ilike(customersTable.phone, `%${search}%`)) : undefined,
+          deliveryScope
+        )
+      )
+      .orderBy(desc(customersTable.createdAt));
 
     const enriched = await Promise.all(
       customers.map(async (c) => {
+        // USD and LBP orders are never summed together — LBP prices are stored
+        // as raw ل.ل, not a USD-equivalent.
         const [stats] = await db
           .select({
             totalOrders: sql<number>`count(*)::int`,
-            totalSpent: sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
+            totalSpentUSD: sql<number>`coalesce(sum(${ordersTable.price}::numeric) filter (where coalesce(${ordersTable.currency}, 'USD') = 'USD'), 0)`,
+            totalSpentLBP: sql<number>`coalesce(sum(${ordersTable.price}::numeric) filter (where ${ordersTable.currency} = 'LBP'), 0)`,
           })
           .from(ordersTable)
           .where(eq(ordersTable.customerId, c.id));
@@ -43,7 +52,8 @@ router.get("/customers", async (req, res) => {
           ...c,
           createdAt: c.createdAt.toISOString(),
           totalOrders: stats?.totalOrders ?? 0,
-          totalSpent: Number(stats?.totalSpent ?? 0),
+          totalSpentUSD: Number(stats?.totalSpentUSD ?? 0),
+          totalSpentLBP: Number(stats?.totalSpentLBP ?? 0),
         };
       })
     );
@@ -60,8 +70,11 @@ router.post("/customers", async (req, res) => {
   try {
     const body = CreateCustomerBody.safeParse(req.body);
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
-    const [customer] = await db.insert(customersTable).values(body.data).returning();
-    res.status(201).json({ ...customer, createdAt: customer.createdAt.toISOString(), totalOrders: 0, totalSpent: 0 });
+    const [customer] = await db
+      .insert(customersTable)
+      .values({ ...body.data, addedByRole: req.sessionData?.role ?? null })
+      .returning();
+    res.status(201).json({ ...customer, createdAt: customer.createdAt.toISOString(), totalOrders: 0, totalSpentUSD: 0, totalSpentLBP: 0 });
   } catch (err) {
     req.log.error({ err }, "Error creating customer");
     res.status(500).json({ error: "Internal server error" });
@@ -74,10 +87,13 @@ router.get("/customers/:id", async (req, res) => {
     const { id } = GetCustomerParams.parse(req.params);
     const [customer] = await db.select().from(customersTable).where(eq(customersTable.id, id));
     if (!customer) { res.status(404).json({ error: "Not found" }); return; }
+    // USD and LBP orders are never summed together — LBP prices are stored as
+    // raw ل.ل, not a USD-equivalent.
     const [stats] = await db
       .select({
         totalOrders: sql<number>`count(*)::int`,
-        totalSpent: sql<number>`coalesce(sum(${ordersTable.price}::numeric), 0)`,
+        totalSpentUSD: sql<number>`coalesce(sum(${ordersTable.price}::numeric) filter (where coalesce(${ordersTable.currency}, 'USD') = 'USD'), 0)`,
+        totalSpentLBP: sql<number>`coalesce(sum(${ordersTable.price}::numeric) filter (where ${ordersTable.currency} = 'LBP'), 0)`,
       })
       .from(ordersTable)
       .where(eq(ordersTable.customerId, id));
@@ -85,7 +101,8 @@ router.get("/customers/:id", async (req, res) => {
       ...customer,
       createdAt: customer.createdAt.toISOString(),
       totalOrders: stats?.totalOrders ?? 0,
-      totalSpent: Number(stats?.totalSpent ?? 0),
+      totalSpentUSD: Number(stats?.totalSpentUSD ?? 0),
+      totalSpentLBP: Number(stats?.totalSpentLBP ?? 0),
     });
   } catch (err) {
     req.log.error({ err }, "Error getting customer");
@@ -101,7 +118,7 @@ router.patch("/customers/:id", async (req, res) => {
     if (!body.success) { res.status(400).json({ error: "Invalid input" }); return; }
     const [customer] = await db.update(customersTable).set(body.data).where(eq(customersTable.id, id)).returning();
     if (!customer) { res.status(404).json({ error: "Not found" }); return; }
-    res.json({ ...customer, createdAt: customer.createdAt.toISOString(), totalOrders: 0, totalSpent: 0 });
+    res.json({ ...customer, createdAt: customer.createdAt.toISOString(), totalOrders: 0, totalSpentUSD: 0, totalSpentLBP: 0 });
   } catch (err) {
     req.log.error({ err }, "Error updating customer");
     res.status(500).json({ error: "Internal server error" });

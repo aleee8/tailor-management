@@ -4,25 +4,23 @@ import { useScanOrderBarcode, OrderStatus, useCreatePayment } from "@workspace/a
 import { useAuth } from "@/lib/auth";
 import { Card, CardContent } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { ScanLine, Search, AlertCircle, Package, User, Clock, Scissors, Coins } from "lucide-react";
+import { ScanLine, Search, AlertCircle, Package, Clock, Scissors, Coins } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { formatDate } from "@/lib/utils";
-import { useCurrency } from "@/lib/currency";
+import { formatOrderAmount } from "@/lib/currency";
 import { motion, AnimatePresence } from "framer-motion";
 import { useQueryClient } from "@tanstack/react-query";
 import { useUpdateOrderStatus } from "@workspace/api-client-react";
 import { toast } from "sonner";
-import { getGetDashboardSummaryQueryKey, getListOrdersQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogFooter } from "@/components/ui/dialog";
 
 export default function ScanBarcode() {
-  const { formatCurrency } = useCurrency();
   const { user } = useAuth();
   const [barcode, setBarcode] = React.useState("");
   const [scanQuery, setScanQuery] = React.useState("");
-  const [paymentDialog, setPaymentDialog] = React.useState<{ open: boolean; orderId: number; maxAmount: number; customerName: string }>({ open: false, orderId: 0, maxAmount: 0, customerName: "" });
+  const [paymentDialog, setPaymentDialog] = React.useState<{ open: boolean; orderId: number; maxAmount: number; customerName: string; currency: string }>({ open: false, orderId: 0, maxAmount: 0, customerName: "", currency: "USD" });
   const [paymentAmount, setPaymentAmount] = React.useState("");
   const inputRef = useRef<HTMLInputElement>(null);
   const queryClient = useQueryClient();
@@ -54,9 +52,7 @@ export default function ScanBarcode() {
         {
           onSuccess: () => {
             toast.success("تم تجهيز الطلبية ✓");
-            queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
-            queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-            queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+            queryClient.invalidateQueries();
           },
           onError: () => toast.error("حدث خطأ أثناء تجهيز الطلبية"),
         }
@@ -97,7 +93,7 @@ export default function ScanBarcode() {
       toast.info("الطلبية مدفوعة بالكامل");
       return;
     }
-    setPaymentDialog({ open: true, orderId: o.id, maxAmount: remaining, customerName: o.customerName || "زبون" });
+    setPaymentDialog({ open: true, orderId: o.id, maxAmount: remaining, customerName: o.customerName || "زبون", currency: (o as any).currency || "USD" });
     setPaymentAmount(remaining.toString());
   };
 
@@ -112,9 +108,7 @@ export default function ScanBarcode() {
           toast.success("تم تسجيل الدفعة بنجاح");
           setPaymentDialog(prev => ({ ...prev, open: false }));
           setPaymentAmount("");
-          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء تسجيل الدفعة"),
       }
@@ -127,10 +121,7 @@ export default function ScanBarcode() {
       {
         onSuccess: () => {
           toast.success("تم تحديث حالة الطلبية بنجاح");
-          // Re-fetch the scanned order to update UI
-          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => {
           toast.error("حدث خطأ أثناء تحديث حالة الطلبية");
@@ -159,7 +150,7 @@ export default function ScanBarcode() {
               value={barcode}
               onChange={(e) => setBarcode(e.target.value)}
               placeholder="اكتب أو امسح الباركود هنا..."
-              className="text-center text-2xl h-16 bg-muted/50 font-mono tracking-widest px-14"
+              className="text-center text-2xl h-16 bg-muted/50 font-mono tracking-widest px-14 rounded-xl shadow-sm"
               autoComplete="off"
               autoFocus
             />
@@ -195,9 +186,11 @@ export default function ScanBarcode() {
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
           >
-            <Card className="border-destructive bg-destructive/5">
+            <Card className="rounded-2xl border-destructive bg-destructive/5">
               <CardContent className="flex flex-col items-center justify-center py-12 space-y-4 text-center">
-                <AlertCircle className="w-16 h-16 text-destructive" />
+                <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto">
+                  <AlertCircle className="w-7 h-7 text-destructive" />
+                </div>
                 <h3 className="text-xl font-bold text-destructive">طلبية غير موجودة</h3>
                 <p className="text-destructive/80">لم نتمكن من العثور على طلبية برقم: <span className="font-mono font-bold bg-destructive/10 px-2 py-1 rounded">{scanQuery}</span></p>
                 <Button variant="outline" onClick={() => setScanQuery("")} className="mt-4">
@@ -215,10 +208,10 @@ export default function ScanBarcode() {
             exit={{ opacity: 0, scale: 0.95 }}
             className="space-y-6"
           >
-            <Card className="overflow-hidden border-primary/20 shadow-md">
+            <Card className="overflow-hidden rounded-2xl border-border/60 shadow-sm">
               <div className="bg-muted p-4 sm:p-6 border-b flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
                 <div className="flex items-center gap-3">
-                  <div className="bg-primary text-primary-foreground p-3 rounded-lg shadow-sm">
+                  <div className="bg-primary text-primary-foreground p-3 rounded-xl shadow-sm">
                     <Package className="w-6 h-6" />
                   </div>
                   <div>
@@ -231,17 +224,19 @@ export default function ScanBarcode() {
                 </Badge>
               </div>
 
-              <CardContent className="p-6">
+              <CardContent className="p-6 sm:p-8">
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-8">
                   <div className="space-y-6">
-                    <div className="flex gap-4">
-                      <User className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
+                    <div className="flex items-center gap-3">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+                        {order.customerName?.charAt(0) || "؟"}
+                      </div>
                       <div>
                         <p className="text-sm text-muted-foreground">الزبون</p>
                         <p className="font-semibold text-lg">{order.customerName}</p>
                       </div>
                     </div>
-                    
+
                     <div className="flex gap-4">
                       <Scissors className="w-5 h-5 text-muted-foreground shrink-0 mt-0.5" />
                       <div>
@@ -266,13 +261,13 @@ export default function ScanBarcode() {
                       <div className="w-full">
                         <p className="text-sm text-muted-foreground">الحساب</p>
                         <div className="flex justify-between items-center mt-1">
-                          <p className="font-semibold text-lg">{formatCurrency(order.price)}</p>
+                          <p className="font-bold text-lg text-amber-600 dark:text-amber-400">{formatOrderAmount(order.price, (order as any).currency)}</p>
                           {order.price > order.paidAmount ? (
-                            <Badge variant="outline" className="bg-rose-50 text-rose-600 border-rose-200">
-                              متبقي: {formatCurrency(order.price - order.paidAmount)}
+                            <Badge variant="outline" className="bg-rose-50 text-rose-500 border-rose-200 rounded-full">
+                              متبقي: {formatOrderAmount(order.price - order.paidAmount, (order as any).currency)}
                             </Badge>
                           ) : (
-                            <Badge variant="outline" className="bg-emerald-50 text-emerald-600 border-emerald-200">
+                            <Badge variant="outline" className="bg-emerald-50 text-emerald-600 border-emerald-200 rounded-full">
                               خالص
                             </Badge>
                           )}
@@ -284,24 +279,23 @@ export default function ScanBarcode() {
 
                 <div className="mt-8 pt-6 border-t flex flex-wrap gap-3">
                   {order.status !== OrderStatus.ready && (
-                    <Button 
+                    <Button
                       onClick={() => handleStatusChange(order.id, OrderStatus.ready)}
-                      className="bg-emerald-600 hover:bg-emerald-700 text-white flex-1"
+                      className="bg-emerald-600 hover:bg-emerald-700 text-white flex-1 rounded-xl"
                     >
                       تغيير إلى "جاهزة"
                     </Button>
                   )}
                   {order.status === OrderStatus.ready && (
-                    <Button 
+                    <Button
                       onClick={() => handleStatusChange(order.id, OrderStatus.delivered)}
-                      className="bg-slate-800 hover:bg-slate-900 text-white flex-1"
+                      className="bg-slate-800 hover:bg-slate-900 text-white flex-1 rounded-xl"
                     >
                       تأكيد التسليم للزبون
                     </Button>
                   )}
                   <Button
-                    variant="outline"
-                    className="flex-1"
+                    className="flex-1 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20"
                     onClick={() => order && handleOpenPayment(order)}
                     disabled={Number(order.price) <= Number(order.paidAmount)}
                   >
@@ -317,13 +311,18 @@ export default function ScanBarcode() {
       <Dialog open={paymentDialog.open} onOpenChange={(open) => setPaymentDialog(prev => ({ ...prev, open }))}>
         <DialogContent dir="rtl" className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>تسجيل دفعة</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Coins className="w-4 h-4 text-primary" />
+              </span>
+              تسجيل دفعة
+            </DialogTitle>
             <DialogDescription>تسجيل دفعة للزبون {paymentDialog.customerName}</DialogDescription>
           </DialogHeader>
           <div className="space-y-4 py-2">
             <div className="flex justify-between items-center">
               <span className="text-muted-foreground">المتبقي:</span>
-              <span className="font-bold text-rose-500 text-lg">{formatCurrency(paymentDialog.maxAmount)}</span>
+              <span className="font-bold text-rose-500 text-lg">{formatOrderAmount(paymentDialog.maxAmount, paymentDialog.currency)}</span>
             </div>
             <div>
               <label className="block text-sm font-medium mb-1">المبلغ</label>
@@ -335,16 +334,21 @@ export default function ScanBarcode() {
                 value={paymentAmount}
                 onChange={e => setPaymentAmount(e.target.value)}
                 placeholder="أدخل المبلغ..."
+                className="rounded-xl"
               />
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setPaymentAmount(paymentDialog.maxAmount.toString())}>كامل</Button>
-              <Button variant="outline" className="flex-1" onClick={() => setPaymentAmount((paymentDialog.maxAmount / 2).toString())}>نصف</Button>
+              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setPaymentAmount(paymentDialog.maxAmount.toString())}>كامل</Button>
+              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setPaymentAmount((paymentDialog.maxAmount / 2).toString())}>نصف</Button>
             </div>
           </div>
           <DialogFooter className="gap-2">
-            <Button variant="outline" onClick={() => setPaymentDialog(prev => ({ ...prev, open: false }))}>إلغاء</Button>
-            <Button onClick={handlePaymentSubmit} disabled={createPayment.isPending}>
+            <Button variant="outline" className="rounded-xl" onClick={() => setPaymentDialog(prev => ({ ...prev, open: false }))}>إلغاء</Button>
+            <Button
+              className="rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20"
+              onClick={handlePaymentSubmit}
+              disabled={createPayment.isPending}
+            >
               {createPayment.isPending ? "جاري التسجيل..." : "تأكيد الدفع"}
             </Button>
           </DialogFooter>

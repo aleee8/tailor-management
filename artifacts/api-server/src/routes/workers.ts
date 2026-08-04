@@ -21,7 +21,7 @@ router.get("/workers", async (req, res) => {
         const [stats] = await db
           .select({ currentOrdersCount: sql<number>`count(*)::int` })
           .from(ordersTable)
-          .where(eq(ordersTable.workerId, w.id));
+          .where(sql`${ordersTable.workerId} = ${w.id} and ${ordersTable.status} != 'delivered'`);
         return { ...w, createdAt: w.createdAt.toISOString(), currentOrdersCount: stats?.currentOrdersCount ?? 0 };
       })
     );
@@ -58,7 +58,7 @@ router.get("/workers/:id", async (req, res) => {
     const [stats] = await db
       .select({ currentOrdersCount: sql<number>`count(*)::int` })
       .from(ordersTable)
-      .where(eq(ordersTable.workerId, id));
+      .where(sql`${ordersTable.workerId} = ${id} and ${ordersTable.status} != 'delivered'`);
     res.json({ ...worker, createdAt: worker.createdAt.toISOString(), currentOrdersCount: stats?.currentOrdersCount ?? 0 });
   } catch (err) {
     req.log.error({ err }, "Error getting worker");

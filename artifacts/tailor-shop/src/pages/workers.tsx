@@ -8,9 +8,9 @@ import {
   useListWorkerHours,
   useCreateWorkerHours,
   useDeleteWorkerHours,
+  useGetWorkerOrders,
   Worker,
 } from "@workspace/api-client-react";
-import { getListWorkersQueryKey, getListWorkerHoursQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,20 +21,30 @@ import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
 import {
-  HardHat, Plus, Scissors, CheckCircle2, Pencil, Clock, Trash2, ChevronDown, ChevronUp, Barcode,
+  HardHat, Plus, Scissors, CheckCircle2, Pencil, Clock, Trash2, ChevronDown, ChevronUp, Barcode, Package, CalendarDays, Search,
 } from "lucide-react";
 import { printWorkerBadge, workerBarcode } from "@/components/print-label";
 import {
   Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter,
 } from "@/components/ui/dialog";
+import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
 import {
   Select, SelectContent, SelectItem, SelectTrigger, SelectValue,
 } from "@/components/ui/select";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/utils";
-import { useCurrency } from "@/lib/currency";
+import { formatDate, formatDateTime } from "@/lib/utils";
+import { formatOrderAmount } from "@/lib/currency";
+import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
 const SPECIALTIES = ["خياط عام", "تفصيل رجالي", "تفصيل نسائي", "تطريز", "كوي", "قصاص"];
+
+// Same LBP quick-entry convention used for orders: typing 50 means 50,000 ل.ل,
+// so users don't have to type every zero. USD is entered as-is.
+function toStored(amount: number, currency: "USD" | "LBP"): number {
+  if (!amount) return 0;
+  if (currency === "LBP") return Math.round(amount * 1000);
+  return Math.round(amount * 100) / 100;
+}
 
 // ─── Edit / Add Worker Dialog ───────────────────────────────────────────────
 function WorkerFormDialog({
@@ -82,7 +92,7 @@ function WorkerFormDialog({
         {
           onSuccess: () => {
             toast.success("تم تحديث بيانات العامل");
-            queryClient.invalidateQueries({ queryKey: getListWorkersQueryKey() });
+            queryClient.invalidateQueries();
             onOpenChange(false);
           },
           onError: () => toast.error("حدث خطأ أثناء تحديث العامل"),
@@ -94,7 +104,7 @@ function WorkerFormDialog({
         {
           onSuccess: () => {
             toast.success("تمت إضافة العامل بنجاح");
-            queryClient.invalidateQueries({ queryKey: getListWorkersQueryKey() });
+            queryClient.invalidateQueries();
             onOpenChange(false);
           },
           onError: () => toast.error("حدث خطأ أثناء إضافة العامل"),
@@ -107,7 +117,12 @@ function WorkerFormDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm" dir="rtl">
         <DialogHeader>
-          <DialogTitle>{worker ? "تعديل بيانات العامل" : "إضافة عامل جديد"}</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+              {worker ? <Pencil className="w-4 h-4 text-primary" /> : <Plus className="w-4 h-4 text-primary" />}
+            </span>
+            {worker ? "تعديل بيانات العامل" : "إضافة عامل جديد"}
+          </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSave} className="space-y-4 pt-2">
           <div className="space-y-1.5">
@@ -139,7 +154,7 @@ function WorkerFormDialog({
             />
           </div>
           {worker && (
-            <div className="flex items-center gap-3 p-3 bg-muted/40 rounded-lg">
+            <div className="flex items-center gap-3 p-3 bg-muted/40 rounded-xl">
               <Label className="flex-1">الحالة</Label>
               <button
                 type="button"
@@ -154,8 +169,8 @@ function WorkerFormDialog({
             </div>
           )}
           <DialogFooter className="gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>إلغاء</Button>
-            <Button type="submit" disabled={isPending}>
+            <Button type="button" variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>إلغاء</Button>
+            <Button type="submit" disabled={isPending} className="rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20">
               {isPending ? "جاري الحفظ..." : "حفظ"}
             </Button>
           </DialogFooter>
@@ -169,7 +184,6 @@ function WorkerFormDialog({
 function LogHoursDialog({
   worker, open, onOpenChange,
 }: { worker: Worker | null; open: boolean; onOpenChange: (o: boolean) => void }) {
-  const { formatCurrency } = useCurrency();
   const queryClient = useQueryClient();
   const createHours = useCreateWorkerHours();
 
@@ -178,6 +192,7 @@ function LogHoursDialog({
   const [fromTime, setFromTime] = useState("08:00");
   const [toTime, setToTime] = useState("14:00");
   const [rate, setRate] = useState("");
+  const [currency, setCurrency] = useState<"USD" | "LBP">("USD");
   const [notes, setNotes] = useState("");
 
   useEffect(() => {
@@ -186,6 +201,7 @@ function LogHoursDialog({
       setFromTime("08:00");
       setToTime("14:00");
       setRate(worker?.hourlyRate != null ? String(worker.hourlyRate) : "");
+      setCurrency("USD");
       setNotes("");
     }
   }, [open, worker]);
@@ -200,7 +216,8 @@ function LogHoursDialog({
   };
   const hoursWorked = calcHours();
   const rateNum = parseFloat(rate) || 0;
-  const amount = hoursWorked * rateNum;
+  const rateStored = toStored(rateNum, currency);
+  const amount = hoursWorked * rateStored;
 
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
@@ -209,11 +226,11 @@ function LogHoursDialog({
     if (rateNum <= 0) { toast.error("يرجى إدخال أجر الساعة"); return; }
 
     createHours.mutate(
-      { data: { workerId: worker.id, date, fromTime, toTime, hourlyRate: rateNum, notes: notes || undefined } },
+      { data: { workerId: worker.id, date, fromTime, toTime, hourlyRate: rateStored, currency, notes: notes || undefined } as any },
       {
         onSuccess: () => {
-          toast.success(`تم تسجيل ${hoursWorked.toFixed(1)} ساعة بمبلغ ${formatCurrency(amount)}`);
-          queryClient.invalidateQueries({ queryKey: getListWorkerHoursQueryKey() });
+          toast.success(`تم تسجيل ${hoursWorked.toFixed(1)} ساعة بمبلغ ${formatOrderAmount(amount, currency)}`);
+          queryClient.invalidateQueries();
           onOpenChange(false);
         },
         onError: () => toast.error("حدث خطأ أثناء تسجيل الساعات"),
@@ -226,7 +243,9 @@ function LogHoursDialog({
       <DialogContent className="max-w-sm" dir="rtl">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2">
-            <Clock className="w-5 h-5 text-primary" />
+            <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+              <Clock className="w-4 h-4 text-primary" />
+            </span>
             تسجيل ساعات عمل — {worker?.name}
           </DialogTitle>
         </DialogHeader>
@@ -248,25 +267,34 @@ function LogHoursDialog({
           </div>
 
           <div className="space-y-1.5">
-            <Label>أجر الساعة ($) <span className="text-destructive">*</span></Label>
-            <Input
-              type="text" inputMode="decimal"
-              value={rate}
-              onChange={e => setRate(e.target.value.replace(/[^\d.]/g, ""))}
-              placeholder="مثال: 15"
-            />
+            <Label>أجر الساعة <span className="text-destructive">*</span></Label>
+            <div className="flex items-center gap-1.5">
+              <Input
+                type="text" inputMode="decimal"
+                value={rate}
+                onChange={e => setRate(e.target.value.replace(/[^\d.]/g, ""))}
+                placeholder="مثال: 15"
+                className="flex-1"
+              />
+              <Button
+                type="button" variant="outline" size="sm" className="shrink-0"
+                onClick={() => setCurrency(c => c === "USD" ? "LBP" : "USD")}
+              >
+                {currency === "USD" ? "$" : "ل.ل ×١٠٠٠"}
+              </Button>
+            </div>
           </div>
 
           {/* Live calculation */}
           {hoursWorked > 0 && rateNum > 0 && (
-            <div className="bg-primary/5 border border-primary/20 rounded-lg p-3 text-sm space-y-1">
+            <div className="bg-primary/5 border border-primary/20 rounded-xl p-3 text-sm space-y-1">
               <div className="flex justify-between">
                 <span className="text-muted-foreground">مدة العمل:</span>
                 <span className="font-medium">{hoursWorked.toFixed(2)} ساعة</span>
               </div>
               <div className="flex justify-between border-t pt-1">
                 <span className="text-muted-foreground">المبلغ المستحق:</span>
-                <span className="font-bold text-primary text-base">{formatCurrency(amount)}</span>
+                <span className="font-bold text-primary text-base">{formatOrderAmount(amount, currency)}</span>
               </div>
             </div>
           )}
@@ -282,8 +310,8 @@ function LogHoursDialog({
           </div>
 
           <DialogFooter className="gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>إلغاء</Button>
-            <Button type="submit" disabled={createHours.isPending}>
+            <Button type="button" variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>إلغاء</Button>
+            <Button type="submit" disabled={createHours.isPending} className="rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20">
               {createHours.isPending ? "جاري الحفظ..." : "تسجيل الساعات"}
             </Button>
           </DialogFooter>
@@ -295,7 +323,6 @@ function LogHoursDialog({
 
 // ─── Worker Hours History (expandable) ──────────────────────────────────────
 function WorkerHoursHistory({ workerId }: { workerId: number }) {
-  const { formatCurrency } = useCurrency();
   const queryClient = useQueryClient();
   const deleteHours = useDeleteWorkerHours();
   const { data: entries, isLoading } = useListWorkerHours({ workerId });
@@ -306,7 +333,7 @@ function WorkerHoursHistory({ workerId }: { workerId: number }) {
       {
         onSuccess: () => {
           toast.success("تم حذف السجل");
-          queryClient.invalidateQueries({ queryKey: getListWorkerHoursQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء الحذف"),
       }
@@ -319,14 +346,14 @@ function WorkerHoursHistory({ workerId }: { workerId: number }) {
   return (
     <div className="space-y-2 mt-2 max-h-64 overflow-y-auto">
       {entries.map(e => (
-        <div key={e.id} className="flex items-center justify-between text-xs bg-muted/30 rounded-md px-3 py-2 gap-2">
+        <div key={e.id} className="flex items-center justify-between text-xs bg-muted/30 rounded-xl px-3 py-2 gap-2">
           <div className="flex-1 min-w-0">
             <div className="font-medium">{e.date}</div>
             <div className="text-muted-foreground">{e.fromTime} ← {e.toTime} · {e.hoursWorked}س</div>
           </div>
-          <div className="text-primary font-bold shrink-0">{formatCurrency(e.amount)}</div>
+          <div className="text-primary font-bold shrink-0">{formatOrderAmount(e.amount, (e as any).currency)}</div>
           <button
-            className="text-destructive/60 hover:text-destructive transition-colors shrink-0"
+            className="text-destructive/60 hover:text-destructive hover:bg-destructive/10 p-1 rounded-full transition-colors shrink-0"
             onClick={() => handleDelete(e.id)}
             title="حذف"
           >
@@ -338,9 +365,121 @@ function WorkerHoursHistory({ workerId }: { workerId: number }) {
   );
 }
 
+// ─── Worker Orders Sheet (admin-only — all orders ever assigned to this worker) ──
+function WorkerOrdersSheet({
+  worker, open, onOpenChange,
+}: { worker: Worker | null; open: boolean; onOpenChange: (o: boolean) => void }) {
+  const { data: orders, isLoading } = useGetWorkerOrders(worker?.id as number, {
+    query: { enabled: !!worker && open } as any,
+  });
+  const [search, setSearch] = useState("");
+
+  useEffect(() => {
+    if (open) setSearch("");
+  }, [open, worker?.id]);
+
+  const filteredOrders = React.useMemo(() => {
+    const q = search.trim().toLowerCase();
+    if (!q) return orders;
+    return orders?.filter((order) =>
+      (order.customerName || "").toLowerCase().includes(q) ||
+      (order.orderNumber || "").toLowerCase().includes(q) ||
+      STATUS_ARABIC[order.status]?.toLowerCase().includes(q)
+    );
+  }, [orders, search]);
+
+  return (
+    <Sheet open={open} onOpenChange={onOpenChange}>
+      <SheetContent side="left" className="w-full sm:max-w-md md:max-w-lg overflow-y-auto border-r-0 border-l" dir="rtl">
+        <SheetHeader className="text-right pb-4 border-b">
+          <SheetTitle className="flex items-center gap-2">
+            <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+              <Package className="w-4 h-4 text-primary" />
+            </span>
+            طلبيات {worker?.name}
+          </SheetTitle>
+          <SheetDescription>كل الطلبيات التي أُسندت لهذا العامل، بحالتها ووقتها</SheetDescription>
+        </SheetHeader>
+
+        {!isLoading && !!orders?.length && (
+          <div className="relative pt-4">
+            <Search className="absolute right-3 top-1/2 -translate-y-1/2 translate-y-2 w-4 h-4 text-muted-foreground" />
+            <Input
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="ابحث باسم الزبون، رقم الطلبية، أو الحالة..."
+              className="pr-9 rounded-xl"
+            />
+          </div>
+        )}
+
+        <div className="py-6 space-y-4">
+          {isLoading ? (
+            Array.from({ length: 4 }).map((_, i) => (
+              <Skeleton key={i} className="h-28 w-full rounded-2xl" />
+            ))
+          ) : orders?.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <Package className="w-12 h-12 mx-auto mb-4 opacity-20" />
+              لا توجد طلبيات مسندة لهذا العامل بعد
+            </div>
+          ) : filteredOrders?.length === 0 ? (
+            <div className="text-center py-12 text-muted-foreground">
+              <Search className="w-12 h-12 mx-auto mb-4 opacity-20" />
+              لا توجد نتائج مطابقة للبحث
+            </div>
+          ) : (
+            filteredOrders?.map((order) => (
+              <Card key={order.id} className="overflow-hidden rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
+                <div className="p-4 flex flex-col gap-2">
+                  <div className="flex justify-between items-start gap-2">
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm shrink-0">
+                        {(order.customerName || "؟").charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">{order.customerName || "—"}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                      </div>
+                    </div>
+                    <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
+                      {STATUS_ARABIC[order.status]}
+                    </Badge>
+                  </div>
+
+                  <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                    <CalendarDays className="w-3.5 h-3.5" />
+                    استلام: {formatDateTime(order.createdAt)}
+                  </div>
+                  {(order.deliveryDate || order.deliveryTime) && (
+                    <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                      <Clock className="w-3.5 h-3.5" />
+                      تسليم: {formatDate(order.deliveryDate)}
+                      {order.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>}
+                    </div>
+                  )}
+
+                  <div className="flex items-center gap-2 text-sm bg-muted/40 rounded-xl px-3 py-2 mt-1">
+                    <span className="text-muted-foreground">{order.piecesCount} قطعة ·</span>
+                    <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
+                    {Number(order.price) > Number(order.paidAmount) && (
+                      <span className="text-rose-500 text-xs font-medium">
+                        متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}
+                      </span>
+                    )}
+                  </div>
+                </div>
+              </Card>
+            ))
+          )}
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
 // ─── Main Page ───────────────────────────────────────────────────────────────
 export default function Workers() {
-  const { formatCurrency } = useCurrency();
   const { data: workers, isLoading } = useListWorkers();
   const { data: stats } = useGetWorkerStats();
   const queryClient = useQueryClient();
@@ -352,6 +491,7 @@ export default function Workers() {
   const [expandedHistory, setExpandedHistory] = useState<number | null>(null);
   const [confirmDeleteWorkerId, setConfirmDeleteWorkerId] = useState<number | null>(null);
   const [barcodeWorker, setBarcodeWorker] = useState<Worker | null>(null);
+  const [ordersWorker, setOrdersWorker] = useState<Worker | null>(null);
 
   const handleDeleteWorker = (workerId: number) => {
     if (confirmDeleteWorkerId !== workerId) { setConfirmDeleteWorkerId(workerId); return; }
@@ -361,7 +501,7 @@ export default function Workers() {
         onSuccess: () => {
           toast.success("تم حذف العامل");
           setConfirmDeleteWorkerId(null);
-          queryClient.invalidateQueries({ queryKey: getListWorkersQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء الحذف"),
       }
@@ -374,8 +514,13 @@ export default function Workers() {
     <div className="space-y-6">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
         <h1 className="text-3xl font-bold tracking-tight">العمال</h1>
-        <Button className="gap-2" onClick={() => setShowAddDialog(true)}>
-          <Plus className="w-5 h-5" />
+        <Button
+          className="gap-2 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20 hover:shadow-lg transition-shadow"
+          onClick={() => setShowAddDialog(true)}
+        >
+          <span className="bg-white/15 rounded-full p-1 flex items-center justify-center">
+            <Plus className="w-4 h-4" />
+          </span>
           إضافة عامل
         </Button>
       </div>
@@ -415,26 +560,31 @@ export default function Workers() {
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ delay: i * 0.05 }}
               >
-                <Card className={`relative overflow-hidden ${!worker.active ? "opacity-70" : ""}`}>
+                <Card className={`relative overflow-hidden rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow ${!worker.active ? "opacity-70" : ""}`}>
                   <div className={`absolute top-0 left-0 w-1 h-full ${worker.active ? "bg-emerald-500" : "bg-muted-foreground"}`} />
                   <CardContent className="p-5">
                     {/* Header row */}
                     <div className="flex justify-between items-start mb-4">
-                      <div className="flex items-center gap-3">
-                        <div className="bg-secondary/20 text-secondary-foreground p-2.5 rounded-full shrink-0">
-                          <HardHat className="w-5 h-5" />
+                      <button
+                        type="button"
+                        className="flex items-center gap-3 text-right hover:opacity-80 transition-opacity"
+                        onClick={() => setOrdersWorker(worker)}
+                        title="عرض طلبيات هذا العامل"
+                      >
+                        <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+                          {worker.name.charAt(0)}
                         </div>
                         <div>
                           <h3 className="font-bold text-base leading-tight">{worker.name}</h3>
-                          <Badge variant="secondary" className="mt-1 font-normal text-xs">
+                          <Badge variant="secondary" className="mt-1 font-normal text-xs rounded-full">
                             {worker.specialty || "خياط عام"}
                           </Badge>
                         </div>
-                      </div>
+                      </button>
                       <div className="flex items-center gap-1">
                         <Button
                           variant="ghost" size="icon"
-                          className="h-7 w-7 text-muted-foreground hover:text-primary"
+                          className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-full transition-colors"
                           onClick={() => setBarcodeWorker(worker)}
                           title="عرض بطاقة الباركود"
                         >
@@ -442,7 +592,7 @@ export default function Workers() {
                         </Button>
                         <Button
                           variant="ghost" size="icon"
-                          className="h-7 w-7 text-muted-foreground hover:text-primary"
+                          className="h-7 w-7 text-muted-foreground hover:text-primary hover:bg-primary/10 rounded-full transition-colors"
                           onClick={() => setEditingWorker(worker)}
                           title="تعديل"
                         >
@@ -450,13 +600,13 @@ export default function Workers() {
                         </Button>
                         <Button
                           variant="ghost" size="icon"
-                          className={`h-7 w-7 ${confirmDeleteWorkerId === worker.id ? "text-destructive hover:text-destructive" : "text-muted-foreground hover:text-destructive"}`}
+                          className={`h-7 w-7 rounded-full transition-colors ${confirmDeleteWorkerId === worker.id ? "text-destructive bg-destructive/10 hover:text-destructive hover:bg-destructive/10" : "text-muted-foreground hover:text-destructive hover:bg-destructive/10"}`}
                           onClick={() => handleDeleteWorker(worker.id)}
                           title={confirmDeleteWorkerId === worker.id ? "تأكيد الحذف؟" : "حذف العامل"}
                         >
                           <Trash2 className="w-3.5 h-3.5" />
                         </Button>
-                        <Badge variant={worker.active ? "outline" : "secondary"} className={`text-xs ${worker.active ? "text-emerald-600 border-emerald-200 bg-emerald-50" : ""}`}>
+                        <Badge variant={worker.active ? "outline" : "secondary"} className={`text-xs rounded-full ${worker.active ? "text-emerald-600 border-emerald-200 bg-emerald-50" : ""}`}>
                           {worker.active ? "نشط" : "غير نشط"}
                         </Badge>
                       </div>
@@ -464,43 +614,56 @@ export default function Workers() {
 
                     {/* Stats */}
                     <div className="space-y-2">
-                      <div className="flex items-center justify-between p-2.5 bg-muted/40 rounded-lg">
+                      <div className="flex items-center justify-between bg-muted/40 rounded-xl px-3 py-2">
                         <div className="flex items-center gap-2 text-muted-foreground text-sm">
                           <Scissors className="w-3.5 h-3.5 text-blue-500" />
                           قيد التنفيذ
                         </div>
                         <span className="font-bold">{stat?.activeOrders ?? worker.currentOrdersCount ?? 0}</span>
                       </div>
-                      <div className="flex items-center justify-between p-2.5 bg-muted/40 rounded-lg">
+                      <div className="flex items-center justify-between bg-muted/40 rounded-xl px-3 py-2">
                         <div className="flex items-center gap-2 text-muted-foreground text-sm">
                           <CheckCircle2 className="w-3.5 h-3.5 text-emerald-500" />
                           أنجزت هذا الشهر
                         </div>
                         <span className="font-bold text-emerald-600">{stat?.completedThisMonth ?? 0}</span>
                       </div>
+
+                      {/* Hourly rate */}
+                      {worker.hourlyRate != null && (
+                        <div className="flex items-center justify-between bg-muted/40 rounded-xl px-3 py-2">
+                          <div className="flex items-center gap-2 text-muted-foreground text-sm">
+                            <Clock className="w-3.5 h-3.5 text-amber-500" />
+                            أجر الساعة الافتراضي
+                          </div>
+                          <span className="text-amber-600 dark:text-amber-400 font-bold">{formatOrderAmount(Number(worker.hourlyRate), "USD")}</span>
+                        </div>
+                      )}
                     </div>
 
-                    {/* Hourly rate badge */}
-                    {worker.hourlyRate != null && (
-                      <div className="mt-2 flex items-center gap-1.5 text-xs text-muted-foreground">
-                        <Clock className="w-3 h-3" />
-                        أجر الساعة: <span className="font-medium text-foreground">{formatCurrency(Number(worker.hourlyRate))}</span>
-                      </div>
-                    )}
-
                     {/* Actions */}
-                    <div className="mt-4 pt-3 border-t flex gap-2">
-                      <Button
-                        variant="outline" size="sm"
-                        className="flex-1 gap-1.5 text-xs"
-                        onClick={() => setLogHoursWorker(worker)}
-                      >
-                        <Clock className="w-3.5 h-3.5" />
-                        تسجيل ساعات
-                      </Button>
+                    <div className="mt-4 pt-3 border-t space-y-2">
+                      <div className="flex gap-2">
+                        <Button
+                          variant="outline" size="sm"
+                          className="flex-1 gap-1.5 text-xs rounded-xl"
+                          onClick={() => setOrdersWorker(worker)}
+                        >
+                          <Package className="w-3.5 h-3.5" />
+                          الطلبيات
+                        </Button>
+                        <Button
+                          variant="outline" size="sm"
+                          className="flex-1 gap-1.5 text-xs rounded-xl"
+                          onClick={() => setLogHoursWorker(worker)}
+                        >
+                          <Clock className="w-3.5 h-3.5" />
+                          تسجيل ساعات
+                        </Button>
+                      </div>
                       <Button
                         variant="ghost" size="sm"
-                        className="text-xs gap-1 text-muted-foreground"
+                        className="w-full gap-1.5 text-xs text-muted-foreground rounded-xl"
                         onClick={() => setExpandedHistory(isExpanded ? null : worker.id)}
                       >
                         السجل
@@ -534,13 +697,20 @@ export default function Workers() {
         open={!!logHoursWorker}
         onOpenChange={(open) => !open && setLogHoursWorker(null)}
       />
+      <WorkerOrdersSheet
+        worker={ordersWorker}
+        open={!!ordersWorker}
+        onOpenChange={(open) => !open && setOrdersWorker(null)}
+      />
 
       {/* Worker Barcode Preview Dialog */}
       <Dialog open={!!barcodeWorker} onOpenChange={(open) => !open && setBarcodeWorker(null)}>
         <DialogContent className="max-w-sm" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Barcode className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Barcode className="w-4 h-4 text-primary" />
+              </span>
               بطاقة العامل
             </DialogTitle>
           </DialogHeader>
@@ -575,9 +745,9 @@ export default function Workers() {
           })()}
 
           <DialogFooter className="gap-2 sm:gap-0">
-            <Button variant="outline" onClick={() => setBarcodeWorker(null)}>إغلاق</Button>
+            <Button variant="outline" className="rounded-xl" onClick={() => setBarcodeWorker(null)}>إغلاق</Button>
             <Button
-              className="gap-2"
+              className="gap-2 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20"
               onClick={() => { if (barcodeWorker) printWorkerBadge(barcodeWorker); }}
             >
               <Barcode className="w-4 h-4" />

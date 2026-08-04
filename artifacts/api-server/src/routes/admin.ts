@@ -23,8 +23,17 @@ router.post("/admin/reset", async (req, res) => {
       if (orders) {
         await tx.delete(paymentsTable);
         await tx.delete(ordersTable);
+      } else {
+        // Orders are being kept, but customers/workers they reference are about to
+        // be wiped — detach the FK first or the deletes below fail with a
+        // constraint violation.
+        if (customers) await tx.update(ordersTable).set({ customerId: null });
+        if (workers) await tx.update(ordersTable).set({ workerId: null });
       }
-      if (workerHours) {
+      // worker_hours.worker_id is NOT NULL (can't be detached like orders' FKs
+      // above), so clearing workers must also clear their hour records even if
+      // the workerHours checkbox itself wasn't ticked — otherwise this throws.
+      if (workerHours || workers) {
         await tx.delete(workerHoursTable);
       }
       // customers after orders (FK)

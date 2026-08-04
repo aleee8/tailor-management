@@ -1,4 +1,4 @@
-@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&family=Libre+Barcode+39+Text&display=swap');
+@import url('https://fonts.googleapis.com/css2?family=Noto+Sans+Arabic:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
 @import 'tw-animate-css';
 @plugin "@tailwindcss/typography";
@@ -124,7 +124,7 @@
 
   --app-font-sans: 'Noto Sans Arabic', sans-serif;
   --app-font-serif: Georgia, serif;
-  --app-font-mono: 'Libre Barcode 39 Text', Menlo, monospace;
+  --app-font-mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   
   --radius: 0.5rem;
   

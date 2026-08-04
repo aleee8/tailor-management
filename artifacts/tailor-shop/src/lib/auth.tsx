@@ -7,7 +7,8 @@ const TOKEN_KEY = "tailor_auth_token";
 export type AuthUser =
   | { role: "admin" }
   | { role: "reception" }
-  | { role: "worker" };
+  | { role: "worker" }
+  | { role: "delivery" };
 
 export function getStoredToken(): string | null {
   try { return localStorage.getItem(TOKEN_KEY); } catch { return null; }

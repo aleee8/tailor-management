@@ -8,7 +8,7 @@ import {
   useScanOrderBarcode,
   OrderStatus,
 } from "@workspace/api-client-react";
-import { getGetWorkerOrdersQueryKey, getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
+import { getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -86,9 +86,7 @@ export default function WorkerPortal() {
       {
         onSuccess: () => {
           toast.success(to === OrderStatus.ready ? "تم: الطلبية جاهزة ✓" : "تم: الطلبية قيد العمل");
-          queryClient.invalidateQueries({ queryKey: getGetWorkerOrdersQueryKey(workerId) });
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ، حاول مرة أخرى"),
       },
@@ -101,10 +99,7 @@ export default function WorkerPortal() {
       {
         onSuccess: () => {
           toast.success(to === OrderStatus.ready ? "تم: الطلبية جاهزة ✓" : "تم: الطلبية قيد العمل");
-          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
-          queryClient.invalidateQueries({ queryKey: getGetWorkerOrdersQueryKey(workerId) });
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ، حاول مرة أخرى"),
       },
@@ -114,7 +109,7 @@ export default function WorkerPortal() {
   if (isError) {
     return (
       <div dir="rtl" className="min-h-screen bg-muted/30 flex items-center justify-center p-6">
-        <Card className="max-w-sm w-full border-destructive">
+        <Card className="max-w-sm w-full border-destructive rounded-2xl shadow-sm">
           <CardContent className="p-8 text-center space-y-3">
             <AlertCircle className="w-12 h-12 text-destructive mx-auto" />
             <h2 className="text-xl font-bold">عامل غير موجود</h2>
@@ -128,27 +123,27 @@ export default function WorkerPortal() {
   return (
     <div dir="rtl" className="min-h-screen bg-muted/30 pb-16">
       {/* Header */}
-      <div className="bg-primary text-primary-foreground py-6 px-4 shadow-md">
+      <div className="relative bg-gradient-to-br from-primary to-primary/85 text-primary-foreground py-6 px-4 shadow-lg border-b-2 border-secondary/50">
         <div className="max-w-2xl mx-auto flex items-center gap-4">
-          <div className="bg-primary-foreground/15 p-3 rounded-full">
-            <HardHat className="w-8 h-8" />
+          <div className="bg-secondary/20 p-2.5 rounded-2xl shadow-inner shrink-0">
+            <HardHat className="w-7 h-7 text-secondary" />
           </div>
           <div className="flex-1 min-w-0">
             {workerLoading ? (
               <Skeleton className="h-7 w-40 bg-primary-foreground/20" />
             ) : (
               <>
-                <h1 className="text-2xl font-bold truncate">{worker?.name}</h1>
-                <p className="text-primary-foreground/80 text-sm">{worker?.specialty || "خياط عام"}</p>
+                <h1 className="text-2xl font-bold truncate tracking-tight">{worker?.name}</h1>
+                <p className="text-primary-foreground/70 text-sm mt-0.5">{worker?.specialty || "خياط عام"}</p>
               </>
             )}
           </div>
-          <Badge variant="secondary" className="text-sm shrink-0">
+          <Badge variant="secondary" className="text-sm shrink-0 rounded-full px-3 py-1 font-bold">
             {activeOrders.length} طلبية
           </Badge>
           <Button
             variant="ghost" size="icon"
-            className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 shrink-0"
+            className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 shrink-0 rounded-xl"
             onClick={async () => { await logout(); window.location.href = "/login"; }}
             title="خروج"
           >
@@ -167,13 +162,13 @@ export default function WorkerPortal() {
               value={scanInput}
               onChange={e => setScanInput(e.target.value)}
               placeholder="امسح باركود الطلبية..."
-              className="pr-9 font-mono text-sm h-10"
+              className="pr-9 font-mono text-sm h-10 rounded-xl shadow-sm"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
             />
           </div>
-          <Button type="submit" size="sm" className="h-10 px-4" disabled={!scanInput.trim() || scanLoading}>
+          <Button type="submit" size="sm" className="h-10 px-4 rounded-xl shadow-sm" disabled={!scanInput.trim() || scanLoading}>
             {scanLoading ? "..." : "بحث"}
           </Button>
         </form>
@@ -184,7 +179,9 @@ export default function WorkerPortal() {
         <DialogContent className="max-w-sm" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Package className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Package className="w-4 h-4 text-primary" />
+              </span>
               {scannedOrder?.orderNumber}
             </DialogTitle>
           </DialogHeader>
@@ -216,7 +213,7 @@ export default function WorkerPortal() {
               <div className="pt-2 flex gap-2">
                 {scannedOrder.status !== OrderStatus.ready && scannedOrder.status !== OrderStatus.delivered && (
                   <Button
-                    className="flex-1 bg-emerald-600 hover:bg-emerald-700 text-white"
+                    className="flex-1 rounded-xl border-0 shadow-none bg-emerald-600 hover:bg-emerald-700 text-white"
                     disabled={updateStatus.isPending}
                     onClick={() => toggleScanned(scannedOrder.id, OrderStatus.ready)}
                   >
@@ -226,8 +223,7 @@ export default function WorkerPortal() {
                 )}
                 {scannedOrder.status === OrderStatus.ready && (
                   <Button
-                    variant="outline"
-                    className="flex-1"
+                    className="flex-1 rounded-xl border-0 shadow-none bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"
                     disabled={updateStatus.isPending}
                     onClick={() => toggleScanned(scannedOrder.id, OrderStatus.in_progress)}
                   >
@@ -235,7 +231,7 @@ export default function WorkerPortal() {
                     إرجاع لقيد العمل
                   </Button>
                 )}
-                <Button variant="ghost" size="icon" onClick={closeDialog}>
+                <Button variant="outline" size="icon" className="rounded-xl" onClick={closeDialog}>
                   <X className="w-4 h-4" />
                 </Button>
               </div>
@@ -253,26 +249,33 @@ export default function WorkerPortal() {
           </h2>
 
           {ordersLoading ? (
-            Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-28 w-full rounded-xl" />)
+            Array.from({ length: 3 }).map((_, i) => <Skeleton key={i} className="h-28 w-full rounded-2xl" />)
           ) : activeOrders.length === 0 ? (
-            <Card>
+            <Card className="rounded-2xl border-dashed">
               <CardContent className="p-10 text-center text-muted-foreground">
-                <CheckCircle2 className="w-12 h-12 mx-auto mb-3 opacity-25" />
+                <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
+                  <CheckCircle2 className="w-6 h-6 opacity-50" />
+                </div>
                 لا توجد طلبيات حالياً
               </CardContent>
             </Card>
           ) : (
             activeOrders.map(order => (
-              <Card key={order.id} className="overflow-hidden">
+              <Card key={order.id} className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
                 <CardContent className="p-4">
                   <div className="flex items-center justify-between gap-3 mb-3">
-                    <div>
-                      <div className="font-mono font-bold text-lg text-primary">{order.orderNumber}</div>
-                      {order.customerName && (
-                        <div className="text-sm font-medium text-foreground/80 mt-0.5">{order.customerName}</div>
-                      )}
+                    <div className="flex items-center gap-3 min-w-0">
+                      <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+                        {(order.customerName || "؟").charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-mono font-bold text-lg text-primary truncate">{order.orderNumber}</div>
+                        {order.customerName && (
+                          <div className="text-sm font-medium text-foreground/80 mt-0.5 truncate">{order.customerName}</div>
+                        )}
+                      </div>
                     </div>
-                    <Badge variant="outline" className={`${STATUS_COLORS[order.status]}`}>
+                    <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
                       {STATUS_ARABIC[order.status]}
                     </Badge>
                   </div>
@@ -290,8 +293,7 @@ export default function WorkerPortal() {
 
                   {order.status === OrderStatus.ready ? (
                     <Button
-                      variant="outline"
-                      className="w-full h-12 text-base gap-2"
+                      className="w-full h-12 text-base gap-2 rounded-xl border-0 shadow-none bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"
                       disabled={updateStatus.isPending}
                       onClick={() => toggle(order.id, OrderStatus.in_progress)}
                     >
@@ -300,7 +302,7 @@ export default function WorkerPortal() {
                     </Button>
                   ) : (
                     <Button
-                      className="w-full h-12 text-base gap-2 bg-emerald-600 hover:bg-emerald-700 text-white"
+                      className="w-full h-12 text-base gap-2 rounded-xl border-0 shadow-none bg-emerald-600 hover:bg-emerald-700 text-white"
                       disabled={updateStatus.isPending}
                       onClick={() => toggle(order.id, OrderStatus.ready)}
                     >
@@ -325,13 +327,13 @@ export default function WorkerPortal() {
           </h2>
 
           {(hours ?? []).length === 0 ? (
-            <Card>
+            <Card className="rounded-2xl border-dashed">
               <CardContent className="p-8 text-center text-muted-foreground text-sm">
                 لا توجد ساعات مسجلة
               </CardContent>
             </Card>
           ) : (
-            <Card>
+            <Card className="rounded-2xl border-border/60 shadow-sm">
               <CardContent className="p-0 divide-y">
                 {(hours ?? []).slice(0, 15).map(entry => (
                   <div key={entry.id} className="flex items-center justify-between px-4 py-3">
@@ -341,7 +343,7 @@ export default function WorkerPortal() {
                         {entry.fromTime} → {entry.toTime}
                       </div>
                     </div>
-                    <Badge variant="secondary" className="font-bold">
+                    <Badge variant="secondary" className="font-bold rounded-full">
                       {entry.hoursWorked.toFixed(1)} ساعة
                     </Badge>
                   </div>

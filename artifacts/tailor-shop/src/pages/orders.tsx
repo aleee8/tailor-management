@@ -12,7 +12,7 @@ import {
   OrderStatus,
   Order
 } from "@workspace/api-client-react";
-import { getListCustomersQueryKey, useScanOrderBarcode, getScanOrderBarcodeQueryKey, useCreatePayment } from "@workspace/api-client-react";
+import { useScanOrderBarcode, getScanOrderBarcodeQueryKey, useCreatePayment } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { useCurrency, USD_TO_LBP, formatOrderAmount } from "@/lib/currency";
@@ -34,6 +34,19 @@ function fromStored(amount: number, currency: "USD" | "LBP"): string {
   if (currency === "LBP") return String(Math.round(amount / 1000));
   return String(amount);
 }
+
+async function setOutForDelivery(orderId: number, outForDelivery: boolean) {
+  const token = getStoredToken();
+  const res = await fetch(`/api/orders/${orderId}/delivery`, {
+    method: "PATCH",
+    headers: {
+      "Content-Type": "application/json",
+      ...(token ? { Authorization: `Bearer ${token}` } : {}),
+    },
+    body: JSON.stringify({ outForDelivery }),
+  });
+  if (!res.ok) throw new Error("failed");
+}
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -41,7 +54,8 @@ import { Label } from "@/components/ui/label";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
-import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, User, CalendarDays, PackageCheck, X as XIcon, Pencil, HardHat } from "lucide-react";
+import { Search, Plus, Printer, MoreVertical, CheckSquare, Package, Clock, CheckCircle2, Trash2, ScanLine, Loader2, CalendarDays, PackageCheck, X as XIcon, Pencil, HardHat, Truck } from "lucide-react";
+import { getStoredToken } from "@/lib/auth";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   DropdownMenu,
@@ -67,7 +81,6 @@ import {
 import { toast } from "sonner";
 import { printOrderLabel, printBagLabel } from "@/components/print-label";
 import { AssignmentHistorySection } from "@/components/assignment-history";
-import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getGetOrderAssignmentHistoryQueryKey } from "@workspace/api-client-react";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", "أسود", "رمادي", "بنفسجي", "بيج", "بني", "برتقالي", "وردي"];
 
@@ -186,9 +199,7 @@ export default function Orders() {
       {
         onSuccess: () => {
           toast.success("تم تعديل الطلبية بنجاح");
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(editingOrder.id) });
+          queryClient.invalidateQueries();
           setEditingOrder(null);
         },
         onError: () => toast.error("حدث خطأ أثناء تعديل الطلبية"),
@@ -225,8 +236,7 @@ export default function Orders() {
         onSuccess: () => {
           toast.success("تم تسجيل الدفعة ✓");
           setPayInputs(p => { const n = { ...p }; delete n[orderId]; return n; });
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ"),
       }
@@ -264,8 +274,7 @@ export default function Orders() {
       {
         onSuccess: () => {
           toast.success("تم تحديث حالة الطلبية بنجاح");
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => {
           toast.error("حدث خطأ أثناء تحديث حالة الطلبية");
@@ -286,12 +295,21 @@ export default function Orders() {
         onSuccess: () => {
           toast.success("تم حذف الطلبية");
           setConfirmDeleteOrderId(null);
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء الحذف"),
       }
     );
+  };
+
+  const handleToggleDelivery = (order: Order) => {
+    const next = !(order as any).outForDelivery;
+    setOutForDelivery(order.id, next)
+      .then(() => {
+        toast.success(next ? "تم تعيين الطلبية للتوصيل" : "تم إلغاء تعيين التوصيل");
+        queryClient.invalidateQueries();
+      })
+      .catch(() => toast.error("حدث خطأ"));
   };
 
   const handleOpenNew = () => {
@@ -320,8 +338,7 @@ export default function Orders() {
       {
         onSuccess: (order) => {
           toast.success(`تم إنشاء الطلبية ${order.orderNumber} بنجاح`);
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
           setShowNewOrder(false);
           setPrintChoiceOrder(order);
         },
@@ -354,7 +371,7 @@ export default function Orders() {
         {
           onSuccess: (customer) => {
             toast.success(`تمت إضافة الزبون "${customer.name}"`);
-            queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+            queryClient.invalidateQueries();
             doCreateOrder(customer.id);
           },
           onError: () => toast.error("حدث خطأ أثناء إضافة الزبون"),
@@ -380,18 +397,20 @@ export default function Orders() {
                 value={scanInput}
                 onChange={e => setScanInput(e.target.value)}
                 placeholder="باركود أو اسم..."
-                className="pr-9 h-10 w-44"
+                className="pr-9 h-10 w-44 rounded-xl"
                 autoComplete="off"
               />
             </div>
-            <Button type="submit" variant="outline" className="h-10 px-3 gap-1.5" disabled={scanLoading}>
+            <Button type="submit" variant="outline" className="h-10 px-3 gap-1.5 rounded-xl" disabled={scanLoading}>
               {scanLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
             </Button>
           </form>
           <OverdueAlertButton />
           <TodayAlertButton />
-          <Button className="gap-2" onClick={handleOpenNew}>
-            <Plus className="w-5 h-5" />
+          <Button className="gap-2 rounded-2xl bg-gradient-to-l from-primary to-primary/85 shadow-md shadow-primary/20 hover:shadow-lg transition-shadow border-0" onClick={handleOpenNew}>
+            <span className="bg-white/15 rounded-full p-1.5 flex items-center justify-center">
+              <Plus className="w-4 h-4" />
+            </span>
             طلبية جديدة
           </Button>
         </div>
@@ -402,7 +421,9 @@ export default function Orders() {
         <DialogContent className="max-w-md" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ScanLine className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <ScanLine className="w-4 h-4 text-primary" />
+              </span>
               {scannedOrder ? scannedOrder.orderNumber : scanQuery ? `نتائج: ${scanQuery}` : "بحث"}
             </DialogTitle>
           </DialogHeader>
@@ -415,14 +436,16 @@ export default function Orders() {
 
           {/* Single barcode result */}
           {!scanLoading && scannedOrder && (
-            <div className="space-y-3 border rounded-lg p-3 bg-muted/20">
+            <div className="space-y-3 border border-border/60 rounded-2xl p-4 bg-card shadow-sm">
               <div className="flex items-start justify-between gap-2">
-                <div className="space-y-0.5 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <User className="w-4 h-4 text-muted-foreground shrink-0" />
-                    <span className="font-bold text-base truncate">{scannedOrder.customerName || "—"}</span>
+                <div className="flex items-center gap-3 min-w-0">
+                  <div className="w-9 h-9 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                    {(scannedOrder.customerName || "؟").charAt(0)}
                   </div>
-                  <div className="font-mono text-xs text-muted-foreground">{scannedOrder.orderNumber}</div>
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="font-bold text-base truncate block">{scannedOrder.customerName || "—"}</span>
+                    <div className="font-mono text-xs text-muted-foreground">{scannedOrder.orderNumber}</div>
+                  </div>
                 </div>
                 <Badge variant="outline" className={STATUS_COLORS[scannedOrder.status]}>
                   {STATUS_ARABIC[scannedOrder.status]}
@@ -444,10 +467,10 @@ export default function Orders() {
               {(() => {
                 const remaining = Number(scannedOrder.price) - Number(scannedOrder.paidAmount);
                 return (
-                  <div className="space-y-2">
+                  <div className="space-y-2 bg-muted/40 rounded-xl px-3 py-2">
                     <div className="flex items-center gap-2 text-sm">
-                      <span className="font-semibold">{formatOrderAmount(Number(scannedOrder.price), scannedOrder.currency)}</span>
-                      {remaining > 0 && <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(remaining, scannedOrder.currency)}</span>}
+                      <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(scannedOrder.price), scannedOrder.currency)}</span>
+                      {remaining > 0 && <span className="text-rose-500 text-xs font-medium">متبقي: {formatOrderAmount(remaining, scannedOrder.currency)}</span>}
                       {remaining <= 0 && <span className="text-emerald-600 text-xs">مدفوع بالكامل</span>}
                     </div>
                     {remaining > 0 && (
@@ -457,9 +480,9 @@ export default function Orders() {
                           placeholder={`المبلغ (max ${formatOrderAmount(remaining, scannedOrder.currency)})`}
                           value={payInputs[scannedOrder.id] ?? ""}
                           onChange={e => setPayInputs(p => ({ ...p, [scannedOrder.id]: e.target.value }))}
-                          className="h-9 text-sm"
+                          className="h-9 text-sm rounded-lg"
                         />
-                        <Button className="h-9 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5"
+                        <Button className="h-9 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white gap-1.5 rounded-lg"
                           disabled={createPayment.isPending}
                           onClick={() => handlePay(scannedOrder.id, remaining)}>
                           دفع
@@ -471,11 +494,11 @@ export default function Orders() {
               })()}
               <div className="flex gap-2 pt-1">
                 {scannedOrder.status !== OrderStatus.delivered ? (
-                  <Button className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white"
+                  <Button className="flex-1 gap-2 bg-gray-700 hover:bg-gray-800 text-white rounded-xl"
                     disabled={updateStatus.isPending}
                     onClick={() => {
                       updateStatus.mutate({ id: scannedOrder.id, data: { status: OrderStatus.delivered } }, {
-                        onSuccess: () => { toast.success("تم التسليم ✓"); queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() }); closeScanDialog(); },
+                        onSuccess: () => { toast.success("تم التسليم ✓"); queryClient.invalidateQueries(); closeScanDialog(); },
                         onError: () => toast.error("حدث خطأ"),
                       });
                     }}>
@@ -484,7 +507,7 @@ export default function Orders() {
                 ) : (
                   <p className="flex-1 text-center text-sm text-muted-foreground py-1">تم تسليم هذه الطلبية</p>
                 )}
-                <Button variant="outline" onClick={closeScanDialog}><XIcon className="w-4 h-4" /></Button>
+                <Button variant="outline" className="rounded-xl" onClick={closeScanDialog}><XIcon className="w-4 h-4" /></Button>
               </div>
             </div>
           )}
@@ -494,11 +517,16 @@ export default function Orders() {
             <div className="space-y-3 max-h-[60vh] overflow-y-auto">
               <p className="text-xs text-muted-foreground">{nameMatches.length} نتيجة</p>
               {nameMatches.map(order => (
-                <div key={order.id} className="border rounded-lg p-3 space-y-2 bg-muted/20">
+                <div key={order.id} className="border border-border/60 rounded-2xl p-3 space-y-2 bg-card shadow-sm">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-sm">{order.customerName || "—"}</div>
-                      <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                        {(order.customerName || "؟").charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">{order.customerName || "—"}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                      </div>
                     </div>
                     <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
                       {STATUS_ARABIC[order.status]}
@@ -519,10 +547,10 @@ export default function Orders() {
                   {(() => {
                     const remaining = Number(order.price) - Number(order.paidAmount);
                     return (
-                      <div className="space-y-1.5">
+                      <div className="space-y-1.5 bg-muted/40 rounded-xl px-2.5 py-2">
                         <div className="flex items-center gap-2 text-xs">
-                          <span className="font-semibold">{formatOrderAmount(Number(order.price), order.currency)}</span>
-                          {remaining > 0 && <span className="text-rose-500">متبقي: {formatOrderAmount(remaining, order.currency)}</span>}
+                          <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(order.price), order.currency)}</span>
+                          {remaining > 0 && <span className="text-rose-500 font-medium">متبقي: {formatOrderAmount(remaining, order.currency)}</span>}
                           {remaining <= 0 && <span className="text-emerald-600">مدفوع بالكامل</span>}
                         </div>
                         {remaining > 0 && (
@@ -532,9 +560,9 @@ export default function Orders() {
                               placeholder={formatOrderAmount(remaining, order.currency)}
                               value={payInputs[order.id] ?? ""}
                               onChange={e => setPayInputs(p => ({ ...p, [order.id]: e.target.value }))}
-                              className="h-8 text-xs"
+                              className="h-8 text-xs rounded-lg"
                             />
-                            <Button size="sm" className="h-8 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white"
+                            <Button size="sm" className="h-8 shrink-0 bg-emerald-600 hover:bg-emerald-700 text-white rounded-lg"
                               disabled={createPayment.isPending}
                               onClick={() => handlePay(order.id, remaining)}>
                               دفع
@@ -545,11 +573,11 @@ export default function Orders() {
                     );
                   })()}
                   {order.status !== OrderStatus.delivered && (
-                    <Button size="sm" className="w-full gap-2 bg-gray-700 hover:bg-gray-800 text-white"
+                    <Button size="sm" className="w-full gap-2 bg-gray-700 hover:bg-gray-800 text-white rounded-xl"
                       disabled={updateStatus.isPending}
                       onClick={() => {
                         updateStatus.mutate({ id: order.id, data: { status: OrderStatus.delivered } }, {
-                          onSuccess: () => { toast.success("تم التسليم ✓"); queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() }); },
+                          onSuccess: () => { toast.success("تم التسليم ✓"); queryClient.invalidateQueries(); },
                           onError: () => toast.error("حدث خطأ"),
                         });
                       }}>
@@ -568,31 +596,31 @@ export default function Orders() {
         </DialogContent>
       </Dialog>
 
-      <Card>
+      <Card className="rounded-2xl border-border/60 shadow-sm">
         <CardContent className="p-4 sm:p-6 space-y-4">
           <div className="flex flex-col sm:flex-row justify-between gap-4">
             <div className="relative max-w-md w-full">
               <Search className="absolute right-3 top-1/2 -translate-y-1/2 w-4 h-4 text-muted-foreground" />
-              <Input 
-                placeholder="ابحث برقم الطلبية أو اسم الزبون..." 
-                className="pr-9"
+              <Input
+                placeholder="ابحث برقم الطلبية أو اسم الزبون..."
+                className="pr-9 rounded-xl"
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
               />
             </div>
-            
+
             <Tabs value={statusFilter} onValueChange={setStatusFilter} className="w-full sm:w-auto" dir="rtl">
-              <TabsList className="w-full sm:w-auto overflow-x-auto flex">
-                <TabsTrigger value="all" className="flex-1 sm:flex-none">الكل</TabsTrigger>
-                <TabsTrigger value={OrderStatus.pending} className="flex-1 sm:flex-none">معلقة</TabsTrigger>
-                <TabsTrigger value={OrderStatus.in_progress} className="flex-1 sm:flex-none">قيد التنفيذ</TabsTrigger>
-                <TabsTrigger value={OrderStatus.ready} className="flex-1 sm:flex-none">جاهزة</TabsTrigger>
-                <TabsTrigger value={OrderStatus.delivered} className="flex-1 sm:flex-none">تم التسليم</TabsTrigger>
+              <TabsList className="w-full sm:w-auto overflow-x-auto flex rounded-xl">
+                <TabsTrigger value="all" className="flex-1 sm:flex-none rounded-lg">الكل</TabsTrigger>
+                <TabsTrigger value={OrderStatus.pending} className="flex-1 sm:flex-none rounded-lg">معلقة</TabsTrigger>
+                <TabsTrigger value={OrderStatus.in_progress} className="flex-1 sm:flex-none rounded-lg">قيد التنفيذ</TabsTrigger>
+                <TabsTrigger value={OrderStatus.ready} className="flex-1 sm:flex-none rounded-lg">جاهزة</TabsTrigger>
+                <TabsTrigger value={OrderStatus.delivered} className="flex-1 sm:flex-none rounded-lg">تم التسليم</TabsTrigger>
               </TabsList>
             </Tabs>
           </div>
 
-          <div className="rounded-md border overflow-hidden">
+          <div className="rounded-2xl border border-border/60 shadow-sm overflow-hidden">
             <div className="overflow-x-auto">
               <table className="w-full text-sm text-right">
                 <thead className="bg-muted/50 border-b">
@@ -641,7 +669,12 @@ export default function Orders() {
                           {order.orderNumber}
                         </td>
                         <td className="p-3 font-medium whitespace-nowrap">
-                          {order.customerName}
+                          <div className="flex items-center gap-2">
+                            <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                              {(order.customerName || "—").charAt(0)}
+                            </div>
+                            <span>{order.customerName || "—"}</span>
+                          </div>
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="flex items-center gap-2">
@@ -659,9 +692,17 @@ export default function Orders() {
                           {order.workerName || "-"}
                         </td>
                         <td className="p-3 whitespace-nowrap">
-                          <Badge variant="outline" className={STATUS_COLORS[order.status]}>
-                            {STATUS_ARABIC[order.status]}
-                          </Badge>
+                          <div className="flex flex-col gap-1">
+                            <Badge variant="outline" className={STATUS_COLORS[order.status]}>
+                              {STATUS_ARABIC[order.status]}
+                            </Badge>
+                            {(order as any).outForDelivery && (
+                              <Badge variant="outline" className="gap-1 bg-orange-500/10 text-orange-700 border-orange-300 dark:text-orange-400">
+                                <Truck className="w-3 h-3" />
+                                للتوصيل
+                              </Badge>
+                            )}
+                          </div>
                         </td>
                         <td className="p-3 text-muted-foreground whitespace-nowrap text-xs">
                           {formatDateTime(order.createdAt)}
@@ -674,9 +715,9 @@ export default function Orders() {
                         </td>
                         <td className="p-3 whitespace-nowrap">
                           <div className="flex flex-col">
-                            <span className="font-medium">{formatOrderAmount(order.price, order.currency)}</span>
+                            <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(order.price, order.currency)}</span>
                             {order.price > order.paidAmount && (
-                              <span className="text-xs text-rose-500">
+                              <span className="text-xs text-rose-500 font-medium">
                                 متبقي: {formatOrderAmount(order.price - order.paidAmount, order.currency)}
                               </span>
                             )}
@@ -697,6 +738,10 @@ export default function Orders() {
                               <DropdownMenuItem onClick={() => handlePrint(order)} className="gap-2 cursor-pointer">
                                 <Printer className="w-4 h-4 text-muted-foreground" />
                                 طباعة الملصق
+                              </DropdownMenuItem>
+                              <DropdownMenuItem onClick={() => handleToggleDelivery(order)} className="gap-2 cursor-pointer">
+                                <Truck className="w-4 h-4 text-muted-foreground" />
+                                {(order as any).outForDelivery ? "إلغاء تعيين التوصيل" : "تعيين للتوصيل"}
                               </DropdownMenuItem>
                               <DropdownMenuSeparator />
                               <DropdownMenuItem
@@ -749,7 +794,12 @@ export default function Orders() {
       <Dialog open={showNewOrder} onOpenChange={setShowNewOrder}>
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
           <DialogHeader>
-            <DialogTitle className="text-xl">طلبية جديدة</DialogTitle>
+            <DialogTitle className="flex items-center gap-2 text-xl">
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Package className="w-4 h-4 text-primary" />
+              </span>
+              طلبية جديدة
+            </DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleSubmit} className="space-y-4">
@@ -946,10 +996,10 @@ export default function Orders() {
             </div>
 
             <DialogFooter className="gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => setShowNewOrder(false)}>
+              <Button type="button" variant="outline" className="rounded-xl" onClick={() => setShowNewOrder(false)}>
                 إلغاء
               </Button>
-              <Button type="submit" disabled={createOrder.isPending}>
+              <Button type="submit" className="rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20" disabled={createOrder.isPending}>
                 {createOrder.isPending ? "جاري الحفظ..." : "حفظ الطلبية"}
               </Button>
             </DialogFooter>
@@ -959,7 +1009,7 @@ export default function Orders() {
 
       {/* ── Print choice dialog (shown after new order is created) ── */}
       <Dialog open={!!printChoiceOrder} onOpenChange={(open) => { if (!open) setPrintChoiceOrder(null); }}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader>
             <DialogTitle className="text-center text-lg">طباعة الطلبية</DialogTitle>
           </DialogHeader>
@@ -968,18 +1018,22 @@ export default function Orders() {
           </p>
           <div className="grid grid-cols-2 gap-3">
             <button
-              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              className="flex flex-col items-center gap-2 rounded-2xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
               onClick={() => { if (printChoiceOrder) printOrderLabel(printChoiceOrder); }}
             >
-              <Printer className="w-8 h-8 text-primary" />
+              <span className="bg-primary/10 rounded-full p-2.5">
+                <Printer className="w-6 h-6 text-primary" />
+              </span>
               <span className="font-semibold text-sm">نسخة الزبون</span>
               <span className="text-xs text-muted-foreground text-center">وصل كامل بكل التفاصيل</span>
             </button>
             <button
-              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              className="flex flex-col items-center gap-2 rounded-2xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
               onClick={() => { if (printChoiceOrder) printBagLabel(printChoiceOrder); }}
             >
-              <Package className="w-8 h-8 text-primary" />
+              <span className="bg-primary/10 rounded-full p-2.5">
+                <Package className="w-6 h-6 text-primary" />
+              </span>
               <span className="font-semibold text-sm">بطاقة الكيس</span>
               <span className="text-xs text-muted-foreground text-center">ملصق صغير للكيس</span>
             </button>
@@ -987,7 +1041,7 @@ export default function Orders() {
           <div className="grid grid-cols-2 gap-3 mt-1">
             <Button
               variant="outline"
-              className="col-span-2"
+              className="col-span-2 rounded-xl"
               onClick={() => {
                 if (printChoiceOrder) {
                   printOrderLabel(printChoiceOrder);
@@ -997,7 +1051,7 @@ export default function Orders() {
             >
               طباعة الاثنتين معاً
             </Button>
-            <Button variant="ghost" className="col-span-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+            <Button variant="ghost" className="col-span-2 text-muted-foreground rounded-xl" onClick={() => setPrintChoiceOrder(null)}>
               تخطي
             </Button>
           </div>
@@ -1009,7 +1063,9 @@ export default function Orders() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2 text-xl">
-              <Pencil className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Pencil className="w-4 h-4 text-primary" />
+              </span>
               تعديل الطلبية
             </DialogTitle>
           </DialogHeader>
@@ -1090,10 +1146,10 @@ export default function Orders() {
               </p>
 
               <DialogFooter className="gap-2 pt-2">
-                <Button type="button" variant="outline" onClick={() => setEditingOrder(null)}>
+                <Button type="button" variant="outline" className="rounded-xl" onClick={() => setEditingOrder(null)}>
                   إلغاء
                 </Button>
-                <Button type="button" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
+                <Button type="button" className="rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
                   {updateOrder.isPending ? "جاري الحفظ..." : "حفظ التعديلات"}
                 </Button>
               </DialogFooter>

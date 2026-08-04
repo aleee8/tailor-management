@@ -1,4 +1,4 @@
-import { pgTable, serial, text, integer, numeric, timestamp, pgEnum } from "drizzle-orm/pg-core";
+import { pgTable, serial, text, integer, numeric, timestamp, pgEnum, boolean } from "drizzle-orm/pg-core";
 import { createInsertSchema } from "drizzle-zod";
 import { z } from "zod";
 import { customersTable } from "./customers";
@@ -20,6 +20,8 @@ export const ordersTable = pgTable("orders", {
   paidAmount: numeric("paid_amount", { precision: 12, scale: 2 }).notNull().default("0"),
   currency: text("currency").notNull().default("USD"),
   notes: text("notes"),
+  addedByRole: text("added_by_role"),
+  outForDelivery: boolean("out_for_delivery").notNull().default(false),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });
 

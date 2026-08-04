@@ -12,6 +12,7 @@ export const workerHoursTable = pgTable("worker_hours", {
   hoursWorked: numeric("hours_worked", { precision: 5, scale: 2 }).notNull(),
   hourlyRate: numeric("hourly_rate", { precision: 10, scale: 2 }).notNull(),
   amount: numeric("amount", { precision: 10, scale: 2 }).notNull(),
+  currency: text("currency").notNull().default("USD"),
   notes: text("notes"),
   createdAt: timestamp("created_at").defaultNow().notNull(),
 });

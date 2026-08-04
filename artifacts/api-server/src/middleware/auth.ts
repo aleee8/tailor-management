@@ -25,6 +25,7 @@ const PUBLIC: Array<{ method: string; path: string }> = [
 const RECEPTION_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "GET",   pathPattern: /^\/orders.*/ },
   { method: "POST",  pathPattern: /^\/orders$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+$/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/price$/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/status$/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/assign$/ },
@@ -34,6 +35,20 @@ const RECEPTION_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "GET",   pathPattern: /^\/workers$/ },
   { method: "POST",  pathPattern: /^\/payments$/ },
   { method: "GET",   pathPattern: /^\/dashboard\/.*/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/delivery$/ },
+];
+
+// Delivery (shared account) can access — brings orders back and forth, reports
+// collections for orders handed to them, without seeing the whole order book
+const DELIVERY_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
+  { method: "GET",   pathPattern: /^\/orders.*/ },
+  { method: "POST",  pathPattern: /^\/orders$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/confirm-delivery$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/status$/ },
+  { method: "PATCH", pathPattern: /^\/orders\/\d+\/assign$/ },
+  { method: "GET",   pathPattern: /^\/customers.*/ },
+  { method: "POST",  pathPattern: /^\/customers$/ },
+  { method: "GET",   pathPattern: /^\/workers$/ },
 ];
 
 // Worker (shared account) can access
@@ -43,6 +58,10 @@ const WORKER_ALLOWED: Array<{ method: string; pathPattern: RegExp }> = [
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/assign$/ },
   { method: "PATCH", pathPattern: /^\/orders\/\d+\/price$/ },
   { method: "GET",   pathPattern: /^\/workers$/ },
+  // Needed by /worker/:id (the worker-portal page opened by scanning a worker's own barcode)
+  { method: "GET",   pathPattern: /^\/workers\/\d+$/ },
+  { method: "GET",   pathPattern: /^\/workers\/\d+\/orders$/ },
+  { method: "GET",   pathPattern: /^\/worker-hours.*/ },
 ];
 
 export function authMiddleware(req: Request, res: Response, next: NextFunction) {
@@ -69,6 +88,12 @@ export function authMiddleware(req: Request, res: Response, next: NextFunction) 
   // Worker (shared)
   if (session.role === "worker") {
     if (WORKER_ALLOWED.some(r => r.method === method && r.pathPattern.test(path))) return next();
+    return res.status(403).json({ error: "ممنوع" });
+  }
+
+  // Delivery (shared)
+  if (session.role === "delivery") {
+    if (DELIVERY_ALLOWED.some(r => r.method === method && r.pathPattern.test(path))) return next();
     return res.status(403).json({ error: "ممنوع" });
   }
 

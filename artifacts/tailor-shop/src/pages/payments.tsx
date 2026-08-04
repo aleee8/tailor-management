@@ -17,19 +17,29 @@ import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter, DialogDescription } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
-import { formatDate } from "@/lib/utils";
-import { useCurrency, formatOrderAmount } from "@/lib/currency";
+import { formatDateTime } from "@/lib/utils";
+import { formatOrderAmount } from "@/lib/currency";
 import { Wallet, Search, ArrowDownRight, CreditCard, HardHat, Clock, Trash2, CalendarDays } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { toast } from "sonner";
-import { getListOrdersQueryKey, getGetDashboardSummaryQueryKey, getListWorkerHoursQueryKey } from "@workspace/api-client-react";
+
+// USD and LBP orders are never summed together — LBP amounts are stored as raw
+// ل.ل, not a USD-equivalent, so these totals show both currencies side by side.
+function DualCurrencyValue({ usd, lbp }: { usd: number; lbp: number }) {
+  if (!usd && !lbp) return <>{formatOrderAmount(0, "USD")}</>;
+  return (
+    <span className="inline-flex flex-col gap-0.5">
+      {!!usd && <span>{formatOrderAmount(usd, "USD")}</span>}
+      {!!lbp && <span className={usd ? "text-lg" : undefined}>{formatOrderAmount(lbp, "LBP")}</span>}
+    </span>
+  );
+}
 
 export default function Payments() {
-  const { formatCurrency } = useCurrency();
   const [tab, setTab] = useState<"debt" | "expenses">("debt");
   const [search, setSearch] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
-  const [paymentDialog, setPaymentDialog] = useState<{ open: boolean, orderId: number, maxAmount: number, customerName: string }>({ open: false, orderId: 0, maxAmount: 0, customerName: "" });
+  const [paymentDialog, setPaymentDialog] = useState<{ open: boolean, orderId: number, maxAmount: number, customerName: string, currency: string }>({ open: false, orderId: 0, maxAmount: 0, customerName: "", currency: "USD" });
   const [paymentAmount, setPaymentAmount] = useState<string>("");
 
   // Expenses filters
@@ -59,7 +69,9 @@ export default function Payments() {
   const createPayment = useCreatePayment();
 
   const ordersWithDebt = orders?.filter(o => o.price > o.paidAmount) || [];
-  const totalExpenses = hoursEntries?.reduce((sum, e) => sum + e.amount, 0) ?? 0;
+  // Wage entries carry their own currency — never blend $ and ل.ل expense totals.
+  const totalExpensesUSD = hoursEntries?.reduce((sum, e) => sum + ((e as any).currency === "LBP" ? 0 : e.amount), 0) ?? 0;
+  const totalExpensesLBP = hoursEntries?.reduce((sum, e) => sum + ((e as any).currency === "LBP" ? e.amount : 0), 0) ?? 0;
   const totalHours = hoursEntries?.reduce((sum, e) => sum + e.hoursWorked, 0) ?? 0;
 
   const handlePaymentSubmit = () => {
@@ -73,8 +85,7 @@ export default function Payments() {
           toast.success("تم تسجيل الدفعة بنجاح");
           setPaymentDialog({ ...paymentDialog, open: false });
           setPaymentAmount("");
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء تسجيل الدفعة"),
       }
@@ -83,7 +94,7 @@ export default function Payments() {
 
   const openPaymentDialog = (order: any) => {
     const remaining = order.price - order.paidAmount;
-    setPaymentDialog({ open: true, orderId: order.id, maxAmount: remaining, customerName: order.customerName || "زبون غير معروف" });
+    setPaymentDialog({ open: true, orderId: order.id, maxAmount: remaining, customerName: order.customerName || "زبون غير معروف", currency: (order as any).currency || "USD" });
     setPaymentAmount(remaining.toString());
   };
 
@@ -97,8 +108,7 @@ export default function Payments() {
         onSuccess: () => {
           toast.success("تم حذف الطلبية");
           setConfirmDeleteOrderId(null);
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          queryClient.invalidateQueries({ queryKey: getGetDashboardSummaryQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء الحذف"),
       }
@@ -111,7 +121,7 @@ export default function Payments() {
       {
         onSuccess: () => {
           toast.success("تم حذف السجل");
-          queryClient.invalidateQueries({ queryKey: getListWorkerHoursQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ أثناء الحذف"),
       }
@@ -126,36 +136,42 @@ export default function Payments() {
 
       {/* Summary cards */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-        <Card className="bg-primary text-primary-foreground border-none">
+        <Card className="bg-primary text-primary-foreground border-none rounded-2xl shadow-sm hover:shadow-md transition-shadow">
           <CardContent className="p-6 flex items-center justify-between">
             <div>
               <p className="text-primary-foreground/80 mb-1">إجمالي الديون المتبقية</p>
               {isSummaryLoading ? <Skeleton className="h-10 w-32 bg-primary-foreground/20" /> : (
-                <h3 className="text-4xl font-bold">{formatCurrency(summary?.outstandingDebt ?? 0)}</h3>
+                <h3 className="text-4xl font-bold">
+                  <DualCurrencyValue usd={(summary as any)?.outstandingDebtUSD ?? 0} lbp={(summary as any)?.outstandingDebtLBP ?? 0} />
+                </h3>
               )}
             </div>
             <div className="bg-primary-foreground/20 p-4 rounded-xl"><ArrowDownRight className="w-8 h-8" /></div>
           </CardContent>
         </Card>
 
-        <Card className="bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30">
+        <Card className="bg-emerald-50 dark:bg-emerald-950/20 border-emerald-100 dark:border-emerald-900/30 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
           <CardContent className="p-6 flex items-center justify-between">
             <div>
               <p className="text-emerald-700 dark:text-emerald-400 mb-1">تم تحصيله اليوم</p>
               {isSummaryLoading ? <Skeleton className="h-10 w-32 bg-emerald-200/50" /> : (
-                <h3 className="text-4xl font-bold text-emerald-800 dark:text-emerald-300">{formatCurrency(summary?.revenueToday ?? 0)}</h3>
+                <h3 className="text-4xl font-bold text-emerald-800 dark:text-emerald-300">
+                  <DualCurrencyValue usd={(summary as any)?.revenueTodayUSD ?? 0} lbp={(summary as any)?.revenueTodayLBP ?? 0} />
+                </h3>
               )}
             </div>
             <div className="bg-emerald-200/50 p-4 rounded-xl text-emerald-700"><Wallet className="w-8 h-8" /></div>
           </CardContent>
         </Card>
 
-        <Card className="bg-orange-50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-900/30">
+        <Card className="bg-orange-50 dark:bg-orange-950/20 border-orange-100 dark:border-orange-900/30 rounded-2xl shadow-sm hover:shadow-md transition-shadow">
           <CardContent className="p-6 flex items-center justify-between">
             <div>
               <p className="text-orange-700 dark:text-orange-400 mb-1">مصاريف العمال (الفلتر الحالي)</p>
               {isHoursLoading ? <Skeleton className="h-10 w-32 bg-orange-200/50" /> : (
-                <h3 className="text-4xl font-bold text-orange-800 dark:text-orange-300">{formatCurrency(totalExpenses)}</h3>
+                <h3 className="text-4xl font-bold text-orange-800 dark:text-orange-300">
+                  <DualCurrencyValue usd={totalExpensesUSD} lbp={totalExpensesLBP} />
+                </h3>
               )}
               {!isHoursLoading && totalHours > 0 && (
                 <p className="text-xs text-orange-600 mt-1">{totalHours.toFixed(1)} ساعة إجمالاً</p>
@@ -169,11 +185,11 @@ export default function Payments() {
       {/* Tabs */}
       <Tabs value={tab} onValueChange={(v) => setTab(v as any)} dir="rtl">
         <TabsList>
-          <TabsTrigger value="debt" className="gap-2">
+          <TabsTrigger value="debt" className="gap-2 rounded-xl">
             <CreditCard className="w-4 h-4" />
             ديون الزبائن
           </TabsTrigger>
-          <TabsTrigger value="expenses" className="gap-2">
+          <TabsTrigger value="expenses" className="gap-2 rounded-xl">
             <HardHat className="w-4 h-4" />
             مصاريف العمال
           </TabsTrigger>
@@ -182,7 +198,7 @@ export default function Payments() {
 
       {/* ── DEBT TAB ── */}
       {tab === "debt" && (
-        <Card>
+        <Card className="rounded-2xl border-border/60 shadow-sm">
           <CardHeader className="flex flex-row items-center justify-between border-b pb-4">
             <div>
               <CardTitle>سجل الديون</CardTitle>
@@ -223,7 +239,9 @@ export default function Payments() {
                     <tr>
                       <td colSpan={6} className="p-12 text-center text-muted-foreground">
                         <div className="flex flex-col items-center justify-center">
-                          <Wallet className="w-12 h-12 mb-4 opacity-20" />
+                          <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+                            <Wallet className="w-6 h-6 opacity-40" />
+                          </div>
                           <p>لا توجد ديون مسجلة! جميع الطلبيات خالصة.</p>
                         </div>
                       </td>
@@ -235,15 +253,22 @@ export default function Payments() {
                         <tr key={order.id} className="hover:bg-muted/30 transition-colors">
                           <td className="p-4">
                             <div className="font-mono font-bold text-primary">{order.orderNumber}</div>
-                            <div className="text-xs text-muted-foreground">{formatDate(order.createdAt)}</div>
+                            <div className="text-xs text-muted-foreground">{formatDateTime(order.createdAt)}</div>
                           </td>
-                          <td className="p-4 font-medium">{order.customerName || "زبون غير مسجل"}</td>
-                          <td className="p-4">{formatOrderAmount(order.price, (order as any).currency)}</td>
-                          <td className="p-4 text-muted-foreground">{formatOrderAmount(order.paidAmount, (order as any).currency)}</td>
+                          <td className="p-4 font-medium">
+                            <div className="flex items-center gap-2">
+                              <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-xs shrink-0">
+                                {(order.customerName || "?").charAt(0)}
+                              </div>
+                              {order.customerName || "زبون غير مسجل"}
+                            </div>
+                          </td>
+                          <td className="p-4 text-amber-600 dark:text-amber-400 font-bold">{formatOrderAmount(order.price, (order as any).currency)}</td>
+                          <td className="p-4 text-amber-600 dark:text-amber-400 font-bold">{formatOrderAmount(order.paidAmount, (order as any).currency)}</td>
                           <td className="p-4 font-bold text-rose-500">{formatOrderAmount(remaining, (order as any).currency)}</td>
                           <td className="p-4">
                             <div className="flex gap-1.5">
-                              <Button size="sm" className="flex-1 gap-2" variant="outline" onClick={() => openPaymentDialog(order)}>
+                              <Button size="sm" className="flex-1 gap-2 rounded-xl" variant="outline" onClick={() => openPaymentDialog(order)}>
                                 <CreditCard className="w-4 h-4" />
                                 تسديد
                               </Button>
@@ -270,7 +295,7 @@ export default function Payments() {
 
       {/* ── EXPENSES TAB ── */}
       {tab === "expenses" && (
-        <Card>
+        <Card className="rounded-2xl border-border/60 shadow-sm">
           <CardHeader className="border-b pb-4">
             <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
               <div>
@@ -295,11 +320,11 @@ export default function Payments() {
               </div>
               <div className="flex items-center gap-2">
                 <Label className="whitespace-nowrap text-xs text-muted-foreground">من</Label>
-                <Input type="date" value={expDateFrom} onChange={e => setExpDateFrom(e.target.value)} className="w-36 text-sm" />
+                <Input type="date" dir="ltr" value={expDateFrom} onChange={e => setExpDateFrom(e.target.value)} className="w-44 text-sm" />
               </div>
               <div className="flex items-center gap-2">
                 <Label className="whitespace-nowrap text-xs text-muted-foreground">إلى</Label>
-                <Input type="date" value={expDateTo} onChange={e => setExpDateTo(e.target.value)} className="w-36 text-sm" />
+                <Input type="date" dir="ltr" value={expDateTo} onChange={e => setExpDateTo(e.target.value)} className="w-44 text-sm" />
               </div>
               {(expWorker !== "all" || expDateFrom || expDateTo) && (
                 <Button variant="ghost" size="sm" onClick={() => { setExpWorker("all"); setExpDateFrom(""); setExpDateTo(""); }}>
@@ -334,7 +359,9 @@ export default function Payments() {
                     <tr>
                       <td colSpan={8} className="p-12 text-center text-muted-foreground">
                         <div className="flex flex-col items-center justify-center">
-                          <Clock className="w-12 h-12 mb-4 opacity-20" />
+                          <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto mb-4">
+                            <Clock className="w-6 h-6 opacity-40" />
+                          </div>
                           <p>لا توجد سجلات ساعات بعد.</p>
                           <p className="text-xs mt-1">سجّل ساعات العمال من صفحة العمال</p>
                         </div>
@@ -364,8 +391,8 @@ export default function Payments() {
                             {e.hoursWorked.toFixed(1)}س
                           </Badge>
                         </td>
-                        <td className="p-4 text-muted-foreground">{formatCurrency(e.hourlyRate)}</td>
-                        <td className="p-4 font-bold text-orange-600">{formatCurrency(e.amount)}</td>
+                        <td className="p-4 text-muted-foreground">{formatOrderAmount(e.hourlyRate, (e as any).currency)}</td>
+                        <td className="p-4 font-bold text-orange-600">{formatOrderAmount(e.amount, (e as any).currency)}</td>
                         <td className="p-4">
                           <Button
                             variant="ghost" size="icon"
@@ -386,7 +413,7 @@ export default function Payments() {
                       <td colSpan={4} className="p-4 font-semibold text-muted-foreground">الإجمالي</td>
                       <td className="p-4 font-bold">{totalHours.toFixed(1)}س</td>
                       <td className="p-4"></td>
-                      <td className="p-4 font-bold text-orange-600 text-base">{formatCurrency(totalExpenses)}</td>
+                      <td className="p-4 font-bold text-orange-600 text-base"><DualCurrencyValue usd={totalExpensesUSD} lbp={totalExpensesLBP} /></td>
                       <td className="p-4"></td>
                     </tr>
                   </tfoot>
@@ -401,13 +428,18 @@ export default function Payments() {
       <Dialog open={paymentDialog.open} onOpenChange={(open) => setPaymentDialog(prev => ({ ...prev, open }))}>
         <DialogContent dir="rtl">
           <DialogHeader>
-            <DialogTitle>تسجيل دفعة جديدة</DialogTitle>
+            <DialogTitle className="flex items-center gap-2">
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <CreditCard className="w-4 h-4 text-primary" />
+              </span>
+              تسجيل دفعة جديدة
+            </DialogTitle>
             <DialogDescription>تسجيل دفعة للزبون {paymentDialog.customerName}</DialogDescription>
           </DialogHeader>
           <div className="space-y-6 py-4">
             <div className="bg-muted p-4 rounded-lg flex items-center justify-between">
               <span className="text-sm font-medium">المبلغ المتبقي:</span>
-              <span className="font-bold text-rose-500 text-lg">{formatCurrency(paymentDialog.maxAmount)}</span>
+              <span className="font-bold text-rose-500 text-lg">{formatOrderAmount(paymentDialog.maxAmount, paymentDialog.currency)}</span>
             </div>
             <div className="space-y-2">
               <Label htmlFor="amount">المبلغ المدفوع (د.ج)</Label>
@@ -420,19 +452,19 @@ export default function Payments() {
               />
             </div>
             <div className="flex gap-2">
-              <Button variant="outline" className="flex-1" onClick={() => setPaymentAmount(paymentDialog.maxAmount.toString())}>
+              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setPaymentAmount(paymentDialog.maxAmount.toString())}>
                 المبلغ كاملاً
               </Button>
-              <Button variant="outline" className="flex-1" onClick={() => setPaymentAmount((paymentDialog.maxAmount / 2).toString())}>
+              <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setPaymentAmount((paymentDialog.maxAmount / 2).toString())}>
                 النصف
               </Button>
             </div>
           </div>
           <DialogFooter className="sm:justify-start flex-row gap-2">
-            <Button className="flex-1 bg-emerald-600 hover:bg-emerald-700" onClick={handlePaymentSubmit} disabled={createPayment.isPending}>
+            <Button className="flex-1 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20" onClick={handlePaymentSubmit} disabled={createPayment.isPending}>
               {createPayment.isPending ? "جاري التسجيل..." : "تأكيد الدفع"}
             </Button>
-            <Button variant="outline" className="flex-1" onClick={() => setPaymentDialog(prev => ({ ...prev, open: false }))}>
+            <Button variant="outline" className="flex-1 rounded-xl" onClick={() => setPaymentDialog(prev => ({ ...prev, open: false }))}>
               إلغاء
             </Button>
           </DialogFooter>

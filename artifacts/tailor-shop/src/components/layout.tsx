@@ -50,7 +50,7 @@ const CURRENCIES: { value: Currency; label: string; sub: string }[] = [
 function CurrencyToggle() {
   const { currency, setCurrency } = useCurrency();
   return (
-    <div className="flex rounded-lg overflow-hidden border border-sidebar-border">
+    <div className="flex rounded-xl overflow-hidden border border-sidebar-border">
       {CURRENCIES.map((c) => (
         <button
           key={c.value}
@@ -75,7 +75,7 @@ function LogoutButton() {
   return (
     <button
       onClick={async () => { await logout(); window.location.href = "/login"; }}
-      className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
+      className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
     >
       <LogOut className="w-4 h-4" />
       تسجيل الخروج
@@ -97,7 +97,7 @@ function PaperWidthDialog() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
+        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-sidebar-foreground/70 hover:bg-sidebar-accent/50 hover:text-sidebar-foreground transition-colors"
       >
         <Printer className="w-4 h-4" />
         ورق الطابعة: {width}mm
@@ -198,7 +198,7 @@ function ResetDataDialog() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="w-full flex items-center gap-2 px-3 py-2 rounded-md text-sm text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors"
+        className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-sm text-rose-400 hover:bg-rose-500/10 hover:text-rose-300 transition-colors"
       >
         <Trash2 className="w-4 h-4" />
         مسح البيانات
@@ -288,13 +288,13 @@ function ResetDataDialog() {
 
 function SidebarContent({ currentLocation, onNavigate }: { currentLocation: string, onNavigate?: () => void }) {
   return (
-    <div className="flex flex-col h-full bg-sidebar border-l border-sidebar-border text-sidebar-foreground">
-      <div className="p-6 flex items-center gap-3">
-        <div className="bg-sidebar-primary text-sidebar-primary-foreground p-2 rounded-lg">
+    <div className="flex flex-col h-full bg-gradient-to-b from-sidebar to-sidebar/95 border-l border-sidebar-border text-sidebar-foreground">
+      <div className="p-6 flex items-center gap-3 border-b border-sidebar-border/60">
+        <div className="bg-sidebar-primary text-sidebar-primary-foreground p-2.5 rounded-2xl shadow-lg shadow-black/20">
           <Scissors className="w-6 h-6" />
         </div>
         <div>
-          <h1 className="text-xl font-bold text-sidebar-primary">محل الخياطة</h1>
+          <h1 className="text-xl font-bold text-sidebar-primary tracking-tight">محل الخياطة</h1>
           <p className="text-xs text-sidebar-foreground/70">نظام الإدارة</p>
         </div>
       </div>
@@ -303,19 +303,20 @@ function SidebarContent({ currentLocation, onNavigate }: { currentLocation: stri
         {NAV_ITEMS.map((item) => {
           const isActive = currentLocation === item.href || (item.href !== "/" && currentLocation.startsWith(item.href));
           return (
-            <Link 
-              key={item.href} 
+            <Link
+              key={item.href}
               href={item.href}
               onClick={onNavigate}
               className={cn(
-                "flex items-center gap-3 px-3 py-3 rounded-md transition-colors font-medium",
-                isActive 
-                  ? "bg-sidebar-accent text-sidebar-accent-foreground" 
+                "flex items-center gap-3 px-3 py-3 rounded-xl transition-colors font-medium",
+                isActive
+                  ? "bg-sidebar-accent text-sidebar-accent-foreground shadow-sm"
                   : "hover:bg-sidebar-accent/50 text-sidebar-foreground/80 hover:text-sidebar-foreground"
               )}
             >
-              <item.icon className="w-5 h-5" />
+              <item.icon className={cn("w-5 h-5", isActive && "text-sidebar-primary")} />
               {item.label}
+              {isActive && <span className="mr-auto w-1.5 h-1.5 rounded-full bg-sidebar-primary" />}
             </Link>
           );
         })}
@@ -348,9 +349,11 @@ export function Layout({ children }: { children: React.ReactNode }) {
       {/* Main Content */}
       <main className="flex-1 md:mr-64 flex flex-col min-h-screen transition-all">
         {/* Mobile Header */}
-        <header className="md:hidden flex items-center justify-between p-4 bg-sidebar text-sidebar-foreground border-b border-sidebar-border sticky top-0 z-20">
+        <header className="md:hidden flex items-center justify-between p-4 bg-gradient-to-l from-sidebar to-sidebar/95 text-sidebar-foreground border-b-2 border-sidebar-primary/40 shadow-md sticky top-0 z-20">
           <div className="flex items-center gap-2">
-            <Scissors className="w-5 h-5 text-sidebar-primary" />
+            <div className="bg-sidebar-primary text-sidebar-primary-foreground p-1.5 rounded-xl">
+              <Scissors className="w-4 h-4" />
+            </div>
             <span className="font-bold text-sidebar-primary">محل الخياطة</span>
           </div>
           <Sheet open={isMobileOpen} onOpenChange={setIsMobileOpen}>

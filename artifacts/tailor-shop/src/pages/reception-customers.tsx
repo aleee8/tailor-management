@@ -1,7 +1,6 @@
 import React, { useState } from "react";
 import { useLocation } from "wouter";
 import { useListCustomers, useGetCustomerOrders, useCreateCustomer, Customer } from "@workspace/api-client-react";
-import { getListCustomersQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -10,7 +9,7 @@ import { Label } from "@/components/ui/label";
 import { Search, Plus, Phone, User, Package, CalendarDays, ArrowRight } from "lucide-react";
 import { Skeleton } from "@/components/ui/skeleton";
 import { motion } from "framer-motion";
-import { formatDate } from "@/lib/utils";
+import { formatDateTime } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { Sheet, SheetContent, SheetHeader, SheetTitle, SheetDescription } from "@/components/ui/sheet";
@@ -39,14 +38,19 @@ function CustomerOrdersSheet({
         dir="rtl"
       >
         <SheetHeader className="text-right pb-4 border-b">
-          <SheetTitle>طلبيات {customer?.name}</SheetTitle>
+          <SheetTitle className="flex items-center gap-2">
+            <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+              <Package className="w-4 h-4 text-primary" />
+            </span>
+            طلبيات {customer?.name}
+          </SheetTitle>
           <SheetDescription>جميع الطلبيات الخاصة بهذا الزبون</SheetDescription>
         </SheetHeader>
 
         <div className="py-6 space-y-4">
           {isLoading ? (
             Array.from({ length: 4 }).map((_, i) => (
-              <Skeleton key={i} className="h-20 w-full rounded-lg" />
+              <Skeleton key={i} className="h-20 w-full rounded-2xl" />
             ))
           ) : orders?.length === 0 ? (
             <div className="text-center py-12 text-muted-foreground">
@@ -55,14 +59,14 @@ function CustomerOrdersSheet({
             </div>
           ) : (
             orders?.map((order) => (
-              <Card key={order.id} className="overflow-hidden">
+              <Card key={order.id} className="overflow-hidden rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
                 <div className="p-4 flex flex-col gap-2">
                   <div className="flex justify-between items-start">
                     <div>
                       <div className="font-mono font-bold text-primary mb-1">{order.orderNumber}</div>
                       <div className="text-sm text-muted-foreground flex items-center gap-1">
                         <CalendarDays className="w-3.5 h-3.5" />
-                        {formatDate(order.createdAt)}
+                        {formatDateTime(order.createdAt)}
                       </div>
                     </div>
                     <Badge variant="outline" className={STATUS_COLORS[order.status]}>
@@ -107,7 +111,7 @@ function AddCustomerDialog({
       {
         onSuccess: (customer) => {
           toast.success("تمت إضافة الزبون بنجاح");
-          queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+          queryClient.invalidateQueries();
           setName(""); setPhone("");
           onOpenChange(false);
           onCreated?.(customer);
@@ -121,7 +125,12 @@ function AddCustomerDialog({
     <Dialog open={open} onOpenChange={onOpenChange}>
       <DialogContent className="max-w-sm" dir="rtl">
         <DialogHeader>
-          <DialogTitle>إضافة زبون جديد</DialogTitle>
+          <DialogTitle className="flex items-center gap-2">
+            <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+              <Plus className="w-4 h-4 text-primary" />
+            </span>
+            إضافة زبون جديد
+          </DialogTitle>
         </DialogHeader>
         <form onSubmit={handleSave} className="space-y-4 pt-2">
           <div className="space-y-1.5">
@@ -145,10 +154,10 @@ function AddCustomerDialog({
             />
           </div>
           <DialogFooter className="gap-2 pt-2">
-            <Button type="button" variant="outline" onClick={() => onOpenChange(false)}>
+            <Button type="button" variant="outline" className="rounded-xl" onClick={() => onOpenChange(false)}>
               إلغاء
             </Button>
-            <Button type="submit" disabled={createCustomer.isPending}>
+            <Button type="submit" className="rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20" disabled={createCustomer.isPending}>
               {createCustomer.isPending ? "جاري الإضافة..." : "إضافة"}
             </Button>
           </DialogFooter>
@@ -191,7 +200,7 @@ export default function ReceptionCustomers() {
             الزبائن
           </div>
           <div className="flex-1" />
-          <Button size="sm" className="gap-2" onClick={() => setShowAddDialog(true)}>
+          <Button size="sm" className="gap-2 rounded-xl" onClick={() => setShowAddDialog(true)}>
             <Plus className="w-4 h-4" />
             إضافة زبون
           </Button>
@@ -214,7 +223,7 @@ export default function ReceptionCustomers() {
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
           {isLoading ? (
             Array.from({ length: 8 }).map((_, i) => (
-              <Card key={i}>
+              <Card key={i} className="rounded-2xl border-border/60 shadow-sm">
                 <CardContent className="p-5 space-y-4">
                   <div className="flex items-center gap-3">
                     <Skeleton className="h-11 w-11 rounded-full" />
@@ -241,7 +250,7 @@ export default function ReceptionCustomers() {
                 transition={{ delay: i * 0.04 }}
               >
                 <Card
-                  className="hover:border-primary/50 transition-colors hover:shadow-md cursor-pointer"
+                  className="rounded-2xl border-border/60 shadow-sm hover:shadow-md hover:border-primary/50 transition-all cursor-pointer"
                   onClick={() => setSelectedCustomer(customer)}
                 >
                   <CardContent className="p-5">

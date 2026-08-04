@@ -11,7 +11,6 @@ import {
   useScanOrderBarcode,
   OrderStatus,
 } from "@workspace/api-client-react";
-import { getListOrdersQueryKey, getScanOrderBarcodeQueryKey, getGetOrderAssignmentHistoryQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -21,7 +20,7 @@ import { Badge } from "@/components/ui/badge";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Textarea } from "@/components/ui/textarea";
-import { Scissors, Plus, LogOut, Package, User, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer, Users } from "lucide-react";
+import { Scissors, Plus, LogOut, Package, CalendarDays, Loader2, Pencil, Check, X as XIcon, HardHat, PackageCheck, ScanLine, Wrench, CheckCircle2, Printer, Users, Truck } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency, USD_TO_LBP, formatOrderAmount } from "@/lib/currency";
@@ -60,8 +59,18 @@ async function assignWorker(orderId: number, workerId: number | null) {
   if (!res.ok) throw new Error("failed");
 }
 
+async function setOutForDelivery(orderId: number, outForDelivery: boolean) {
+  const token = getStoredToken();
+  const res = await fetch(`/api/orders/${orderId}/delivery`, {
+    method: "PATCH",
+    headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
+    body: JSON.stringify({ outForDelivery }),
+  });
+  if (!res.ok) throw new Error("failed");
+}
+
 type Worker = { id: number; name: string; active?: boolean };
-type AnyOrder = { id: number; workerId?: number | null; customerName?: string | null; orderNumber?: string | null; piecesCount?: number; bagColor?: string | null; workerName?: string | null; deliveryDate?: string | null; deliveryTime?: string | null; price?: number | string; paidAmount?: number | string; status: OrderStatus; notes?: string | null };
+type AnyOrder = { id: number; workerId?: number | null; customerName?: string | null; orderNumber?: string | null; piecesCount?: number; bagColor?: string | null; workerName?: string | null; deliveryDate?: string | null; deliveryTime?: string | null; price?: number | string; paidAmount?: number | string; status: OrderStatus; notes?: string | null; outForDelivery?: boolean };
 
 function StatusButtons({ order, isPending, onStatus, onClose }: {
   order: AnyOrder;
@@ -69,33 +78,43 @@ function StatusButtons({ order, isPending, onStatus, onClose }: {
   onStatus: (status: OrderStatus) => void;
   onClose?: () => void;
 }) {
-  const btns: { status: OrderStatus; label: string; icon: React.ElementType; cls: string }[] = [
-    { status: OrderStatus.in_progress, label: "قيد العمل",   icon: Wrench,       cls: "bg-blue-600 hover:bg-blue-700 text-white" },
-    { status: OrderStatus.ready,       label: "جاهزة",       icon: CheckCircle2, cls: "bg-emerald-600 hover:bg-emerald-700 text-white" },
-    { status: OrderStatus.delivered,   label: "تم التسليم",  icon: PackageCheck, cls: "bg-gray-700 hover:bg-gray-800 text-white" },
+  const btns: { status: OrderStatus; label: string; icon: React.ElementType; active: string; soft: string }[] = [
+    { status: OrderStatus.in_progress, label: "قيد العمل",   icon: Wrench,
+      active: "bg-blue-600 text-white",
+      soft: "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300" },
+    { status: OrderStatus.ready,       label: "جاهزة",       icon: CheckCircle2,
+      active: "bg-emerald-600 text-white",
+      soft: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300" },
+    { status: OrderStatus.delivered,   label: "تم التسليم",  icon: PackageCheck,
+      active: "bg-slate-700 text-white",
+      soft: "bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/60 dark:text-slate-300" },
   ];
   return (
-    <div className="flex gap-1.5 pt-1 flex-wrap">
-      {btns.map(b => (
-        <Button
-          key={b.status}
-          size="sm"
-          className={`flex-1 gap-1.5 text-xs min-w-[90px] ${b.cls} ${order.status === b.status ? "ring-2 ring-offset-1 ring-current opacity-80" : ""}`}
-          disabled={isPending || order.status === b.status}
-          onClick={() => onStatus(b.status)}
-        >
-          <b.icon className="w-3.5 h-3.5" />
-          {b.label}
-        </Button>
-      ))}
+    <div className="flex gap-2 pt-1 flex-wrap">
+      {btns.map(b => {
+        const isCurrent = order.status === b.status;
+        return (
+          <Button
+            key={b.status}
+            size="sm"
+            className={`flex-1 gap-1.5 text-xs min-w-[90px] rounded-xl border-0 shadow-none transition-colors ${isCurrent ? b.active : b.soft}`}
+            disabled={isPending || isCurrent}
+            onClick={() => onStatus(b.status)}
+          >
+            <b.icon className="w-3.5 h-3.5" />
+            {b.label}
+            {isCurrent && <Check className="w-3.5 h-3.5" />}
+          </Button>
+        );
+      })}
       {onClose && (
-        <Button variant="outline" size="sm" onClick={onClose}><XIcon className="w-4 h-4" /></Button>
+        <Button variant="outline" size="sm" className="rounded-xl" onClick={onClose}><XIcon className="w-4 h-4" /></Button>
       )}
     </div>
   );
 }
 
-function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint, onEdit }: {
+function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, onAssign, onStatus, onClose, onPrint, onEdit, onToggleDelivery }: {
   order: AnyOrder;
   workers: Worker[];
   formatCurrency: (n: number) => string;
@@ -106,29 +125,41 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
   onClose?: () => void;
   onPrint?: (order: AnyOrder) => void;
   onEdit?: (order: AnyOrder) => void;
+  onToggleDelivery?: (order: AnyOrder) => void;
 }) {
   return (
-    <div className="space-y-2 border rounded-lg p-3 bg-muted/20">
+    <div className="space-y-3 border border-border/60 rounded-2xl p-4 bg-card shadow-sm">
       <div className="flex items-start justify-between gap-2">
-        <div className="space-y-0.5 min-w-0">
-          <div className="flex items-center gap-2">
-            <User className="w-4 h-4 text-muted-foreground shrink-0" />
-            <span className="font-bold text-base truncate">{order.customerName || "—"}</span>
+        <div className="flex items-center gap-3 min-w-0">
+          <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+            {(order.customerName || "؟").charAt(0)}
           </div>
-          <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+          <div className="space-y-0.5 min-w-0">
+            <span className="font-bold text-base truncate block">{order.customerName || "—"}</span>
+            <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+          </div>
         </div>
-        <div className="flex items-center gap-1.5 shrink-0">
+        <div className="flex items-center gap-1 shrink-0">
           {onEdit && (
             <button
-              className="text-muted-foreground hover:text-foreground p-1 rounded"
+              className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors"
               title="تعديل الطلبية"
               onClick={() => onEdit(order)}
             >
               <Pencil className="w-4 h-4" />
             </button>
           )}
+          {onToggleDelivery && (
+            <button
+              className={`p-1.5 rounded-full transition-colors ${order.outForDelivery ? "text-orange-600 bg-orange-500/10 hover:bg-orange-500/20" : "text-muted-foreground hover:text-orange-600 hover:bg-orange-500/10"}`}
+              title={order.outForDelivery ? "إلغاء تعيين التوصيل" : "تعيين للتوصيل"}
+              onClick={() => onToggleDelivery(order)}
+            >
+              <Truck className="w-4 h-4" />
+            </button>
+          )}
           <button
-            className="text-muted-foreground hover:text-foreground p-1 rounded"
+            className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors"
             title="طباعة"
             onClick={() => onPrint?.(order)}
           >
@@ -142,6 +173,12 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
       <div className="flex flex-wrap gap-x-4 gap-y-1 text-sm text-muted-foreground">
         <span>{order.piecesCount} قطعة</span>
         {order.bagColor && <span>كيس {order.bagColor}</span>}
+        {order.outForDelivery && (
+          <span className="text-orange-600 font-medium flex items-center gap-1">
+            <Truck className="w-3 h-3" />
+            للتوصيل
+          </span>
+        )}
       </div>
       {(order.deliveryDate || order.deliveryTime) && (
         <div className="flex items-center gap-1 text-xs text-muted-foreground">
@@ -150,21 +187,23 @@ function ScanOrderCard({ order, workers, formatCurrency, isPending, assigning, o
           {order.deliveryTime && <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>}
         </div>
       )}
-      <div className="flex items-center gap-2 text-sm">
-        <span className="font-semibold">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
+      <div className="flex items-center gap-2 text-sm bg-muted/40 rounded-xl px-3 py-2">
+        <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
         {Number(order.price) > Number(order.paidAmount) && (
-          <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
+          <span className="text-rose-500 text-xs font-medium">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
         )}
       </div>
       {/* Worker assignment */}
       <div className="flex items-center gap-2">
-        <HardHat className="w-4 h-4 text-muted-foreground shrink-0" />
+        <div className="w-7 h-7 rounded-full bg-muted flex items-center justify-center shrink-0">
+          <HardHat className="w-3.5 h-3.5 text-muted-foreground" />
+        </div>
         <Select
           value={order.workerId ? String(order.workerId) : "none"}
           onValueChange={v => onAssign(order.id, v === "none" ? null : parseInt(v))}
           disabled={assigning === order.id}
         >
-          <SelectTrigger className="h-8 text-sm flex-1">
+          <SelectTrigger className="h-8 text-sm flex-1 rounded-lg">
             <SelectValue placeholder="غير محدد" />
           </SelectTrigger>
           <SelectContent>
@@ -282,7 +321,7 @@ export default function Reception() {
       {
         onSuccess: () => {
           toast.success("تم تعديل الطلبية ✓");
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries();
           setEditingOrder(null);
         },
         onError: () => toast.error("حدث خطأ أثناء التعديل"),
@@ -294,13 +333,19 @@ export default function Reception() {
     setAssigning(orderId);
     try {
       await assignWorker(orderId, workerId);
-      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      // The assignment-history panel is cached for 5 minutes by default — without
-      // this it keeps showing the old worker/entry after a reassignment.
-      queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(orderId) });
+      queryClient.invalidateQueries();
       toast.success("تم تغيير العامل ✓");
     } catch { toast.error("حدث خطأ"); }
     finally { setAssigning(null); }
+  };
+
+  const handleToggleDelivery = async (order: AnyOrder) => {
+    const next = !order.outForDelivery;
+    try {
+      await setOutForDelivery(order.id, next);
+      queryClient.invalidateQueries();
+      toast.success(next ? "تم تعيين الطلبية للتوصيل" : "تم إلغاء تعيين التوصيل");
+    } catch { toast.error("حدث خطأ"); }
   };
 
   // Barcode scan state
@@ -349,7 +394,7 @@ export default function Reception() {
       {
         onSuccess: () => {
           toast.success(labels[status] ?? "تم التحديث ✓");
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ"),
       },
@@ -366,7 +411,7 @@ export default function Reception() {
     setSavingPrice(true);
     try {
       await patchPrice(orderId, price, paid, editingPrice.currency);
-      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      queryClient.invalidateQueries();
       toast.success("تم تحديث السعر ✓");
       setEditingPrice(null);
     } catch { toast.error("حدث خطأ"); }
@@ -394,6 +439,7 @@ export default function Reception() {
         const phone = form.newCustomerPhone.trim() || undefined;
         const newC = await createCustomer.mutateAsync({ data: { name, phone } });
         customerId = newC.id;
+        queryClient.invalidateQueries();
       }
 
       const newOrder = await createOrder.mutateAsync({
@@ -412,7 +458,7 @@ export default function Reception() {
       });
 
       toast.success("تم إضافة الطلبية ✓");
-      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
+      queryClient.invalidateQueries();
       setForm({ customerName: "", newCustomerPhone: "", workerId: "", piecesCount: "1", bagColor: "", price: "", paidAmount: "0", currency: form.currency, deliveryDate: "", deliveryTime: "", notes: "" });
       setOpen(false);
       setPrintChoiceOrder(newOrder as AnyOrder);
@@ -424,25 +470,25 @@ export default function Reception() {
   return (
     <div dir="rtl" className="min-h-screen bg-muted/30 pb-10">
       {/* Header */}
-      <div className="bg-primary text-primary-foreground py-4 px-4 shadow-md sticky top-0 z-10">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+      <div className="relative bg-gradient-to-br from-primary to-primary/85 text-primary-foreground py-5 px-4 shadow-lg sticky top-0 z-10 border-b-2 border-secondary/50">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="bg-primary-foreground/15 p-2 rounded-lg">
-              <Scissors className="w-6 h-6" />
+            <div className="bg-secondary/20 p-2.5 rounded-2xl shadow-inner shrink-0">
+              <Scissors className="w-6 h-6 text-secondary" />
             </div>
             <div>
-              <h1 className="text-lg font-bold leading-none">محل الخياطة</h1>
-              <p className="text-primary-foreground/70 text-xs mt-0.5">نقطة الاستلام</p>
+              <h1 className="text-xl font-bold leading-none tracking-tight">محل الخياطة</h1>
+              <p className="text-primary-foreground/70 text-xs mt-1">نقطة الاستلام</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <OverdueAlertButton />
             <TodayAlertButton />
-            <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
+            <Badge variant="secondary" className="rounded-full px-3 py-1 font-bold">{activeOrders.length} طلبية</Badge>
             <Button
               variant="ghost"
               size="sm"
-              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs rounded-xl"
               onClick={() => navigate("/reception/customers")}
             >
               <Users className="w-4 h-4" />
@@ -451,7 +497,7 @@ export default function Reception() {
             <Button
               variant="ghost"
               size="sm"
-              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs rounded-xl"
               onClick={() => navigate("/work")}
             >
               <HardHat className="w-4 h-4" />
@@ -459,7 +505,7 @@ export default function Reception() {
             </Button>
             <Button
               variant="ghost" size="icon"
-              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 rounded-xl"
               onClick={async () => { await logout(); window.location.href = "/login"; }}
             >
               <LogOut className="w-5 h-5" />
@@ -470,8 +516,13 @@ export default function Reception() {
 
       <div className="max-w-2xl mx-auto px-4 mt-6 space-y-4">
         {/* New order button */}
-        <Button className="w-full h-14 text-base gap-2" onClick={() => setOpen(true)}>
-          <Plus className="w-5 h-5" />
+        <Button
+          className="w-full h-14 text-base gap-2 rounded-2xl bg-gradient-to-l from-primary to-primary/85 shadow-md shadow-primary/20 hover:shadow-lg hover:shadow-primary/25 transition-shadow border-0"
+          onClick={() => setOpen(true)}
+        >
+          <span className="bg-white/15 rounded-full p-1.5 flex items-center justify-center">
+            <Plus className="w-4 h-4" />
+          </span>
           طلبية جديدة
         </Button>
 
@@ -484,11 +535,11 @@ export default function Reception() {
               value={scanInput}
               onChange={e => setScanInput(e.target.value)}
               placeholder="امسح الباركود أو اكتب رقم الطلبية..."
-              className="pr-9 h-11"
+              className="pr-9 h-11 rounded-xl shadow-sm"
               autoComplete="off"
             />
           </div>
-          <Button type="submit" variant="outline" className="h-11 px-4 gap-1.5" disabled={scanning}>
+          <Button type="submit" variant="outline" className="h-11 px-4 gap-1.5 rounded-xl shadow-sm" disabled={scanning}>
             {scanning ? <Loader2 className="w-4 h-4 animate-spin" /> : <ScanLine className="w-4 h-4" />}
             بحث
           </Button>
@@ -500,98 +551,83 @@ export default function Reception() {
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
         ) : activeOrders.length === 0 ? (
-          <Card><CardContent className="py-12 text-center text-muted-foreground">لا توجد طلبيات حالياً</CardContent></Card>
+          <Card className="rounded-2xl border-dashed">
+            <CardContent className="py-14 text-center text-muted-foreground space-y-2">
+              <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto">
+                <Package className="w-6 h-6 opacity-50" />
+              </div>
+              <p>لا توجد طلبيات حالياً</p>
+            </CardContent>
+          </Card>
         ) : (
           activeOrders.map(order => (
-            <Card key={order.id}>
-              <CardContent className="p-4">
+            <Card key={order.id} className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
+              <CardContent className="p-4 space-y-3">
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-1 flex-1 min-w-0">
-                    <div className="flex items-center gap-2">
-                      <User className="w-4 h-4 text-muted-foreground shrink-0" />
-                      <span className="font-bold text-base truncate">{order.customerName || "—"}</span>
+                  <div className="flex items-start gap-3 flex-1 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0 mt-0.5">
+                      {(order.customerName || "؟").charAt(0)}
                     </div>
-                    <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
-                      <span className="font-mono">{order.orderNumber}</span>
-                      <span>{order.piecesCount} قطعة</span>
-                      {order.bagColor && <span>كيس {order.bagColor}</span>}
-                      <span className="flex items-center gap-1">
-                      <HardHat className="w-3 h-3 shrink-0" />
-                      <Select
-                        value={order.workerId ? String(order.workerId) : "none"}
-                        onValueChange={v => handleAssign(order.id, v === "none" ? null : parseInt(v))}
-                        disabled={assigning === order.id}
-                      >
-                        <SelectTrigger className="h-6 text-xs border-0 shadow-none p-0 gap-1 bg-transparent focus:ring-0 min-w-[80px]">
-                          <SelectValue placeholder="— بدون عامل —" />
-                        </SelectTrigger>
-                        <SelectContent>
-                          <SelectItem value="none">— بدون عامل —</SelectItem>
-                          {workers.filter(w => w.active !== false).map(w => (
-                            <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
-                          ))}
-                        </SelectContent>
-                      </Select>
-                      {assigning === order.id && <Loader2 className="w-3 h-3 animate-spin" />}
-                    </span>
-                    </div>
-                    {order.deliveryDate && (
-                      <div className="flex items-center gap-1 text-xs text-muted-foreground">
-                        <CalendarDays className="w-3 h-3" />
-                        {formatDate(order.deliveryDate)}
-                        {order.deliveryTime && (
-                          <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>
+                    <div className="space-y-1 flex-1 min-w-0">
+                      <span className="font-bold text-base truncate block">{order.customerName || "—"}</span>
+                      <div className="flex flex-wrap gap-3 text-sm text-muted-foreground">
+                        <span className="font-mono">{order.orderNumber}</span>
+                        <span>{order.piecesCount} قطعة</span>
+                        {order.bagColor && <span>كيس {order.bagColor}</span>}
+                        {(order as AnyOrder).outForDelivery && (
+                          <span className="text-orange-600 font-medium flex items-center gap-1">
+                            <Truck className="w-3 h-3" />
+                            للتوصيل
+                          </span>
                         )}
                       </div>
-                    )}
-                    {/* Price row */}
-                    {editingPrice?.orderId === order.id ? (
-                      <div className="flex items-center gap-1.5 flex-wrap pt-1">
-                        <Input type="number" min="0" value={editingPrice.price}
-                          onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
-                          className="h-7 text-xs w-20" placeholder="السعر" />
-                        <Input type="number" min="0" value={editingPrice.paidAmount}
-                          onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
-                          className="h-7 text-xs w-20" placeholder="المدفوع" />
-                        <button
-                          type="button"
-                          onClick={() => setEditingPrice(p => p && { ...p, currency: p.currency === "USD" ? "LBP" : "USD" })}
-                          className="h-7 px-2 rounded-md border text-xs font-bold bg-muted hover:bg-muted/80"
+                      <div className="flex items-center gap-1">
+                        <HardHat className="w-3 h-3 shrink-0 text-muted-foreground" />
+                        <Select
+                          value={order.workerId ? String(order.workerId) : "none"}
+                          onValueChange={v => handleAssign(order.id, v === "none" ? null : parseInt(v))}
+                          disabled={assigning === order.id}
                         >
-                          {editingPrice.currency === "USD" ? "$" : "ل.ل"}
-                        </button>
-                        <Button size="icon" className="h-7 w-7" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
-                          {savingPrice ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
-                        </Button>
-                        <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditingPrice(null)}>
-                          <XIcon className="w-3 h-3" />
-                        </Button>
+                          <SelectTrigger className="h-6 text-xs border-0 shadow-none p-0 gap-1 bg-transparent focus:ring-0 min-w-[80px]">
+                            <SelectValue placeholder="— بدون عامل —" />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="none">— بدون عامل —</SelectItem>
+                            {workers.filter(w => w.active !== false).map(w => (
+                              <SelectItem key={w.id} value={String(w.id)}>{w.name}</SelectItem>
+                            ))}
+                          </SelectContent>
+                        </Select>
+                        {assigning === order.id && <Loader2 className="w-3 h-3 animate-spin" />}
                       </div>
-                    ) : (
-                      <div className="flex items-center gap-2 text-sm pt-1">
-                        <span className="font-semibold">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
-                        {Number(order.price) > Number(order.paidAmount) && (
-                          <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
-                        )}
-                        <button
-                          className="mr-auto text-muted-foreground hover:text-foreground"
-                          onClick={() => { const cur = ((order as any).currency === "LBP" ? "LBP" : "USD") as "USD"|"LBP"; setEditingPrice({ orderId: order.id, price: fromStored(Number(order.price), cur), paidAmount: fromStored(Number(order.paidAmount), cur), currency: cur }); }}
-                        >
-                          <Pencil className="w-3 h-3" />
-                        </button>
-                      </div>
-                    )}
+                      {order.deliveryDate && (
+                        <div className="flex items-center gap-1 text-xs text-muted-foreground">
+                          <CalendarDays className="w-3 h-3" />
+                          {formatDate(order.deliveryDate)}
+                          {order.deliveryTime && (
+                            <span className="text-amber-600 font-medium mr-1">⏰ {order.deliveryTime}</span>
+                          )}
+                        </div>
+                      )}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-1 shrink-0">
                     <button
-                      className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors"
                       title="تعديل الطلبية"
                       onClick={() => openEdit(order as AnyOrder)}
                     >
                       <Pencil className="w-4 h-4" />
                     </button>
                     <button
-                      className="text-muted-foreground hover:text-foreground p-1 rounded"
+                      className={`p-1.5 rounded-full transition-colors ${(order as AnyOrder).outForDelivery ? "text-orange-600 bg-orange-500/10 hover:bg-orange-500/20" : "text-muted-foreground hover:text-orange-600 hover:bg-orange-500/10"}`}
+                      title={(order as AnyOrder).outForDelivery ? "إلغاء تعيين التوصيل" : "تعيين للتوصيل"}
+                      onClick={() => handleToggleDelivery(order as AnyOrder)}
+                    >
+                      <Truck className="w-4 h-4" />
+                    </button>
+                    <button
+                      className="text-muted-foreground hover:text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors"
                       title="طباعة"
                       onClick={() => setPrintChoiceOrder(order as AnyOrder)}
                     >
@@ -602,6 +638,45 @@ export default function Reception() {
                     </Badge>
                   </div>
                 </div>
+
+                {/* Price row */}
+                {editingPrice?.orderId === order.id ? (
+                  <div className="flex items-center gap-1.5 flex-wrap bg-muted/40 rounded-xl p-2">
+                    <Input type="number" min="0" value={editingPrice.price}
+                      onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
+                      className="h-7 text-xs w-20 rounded-lg" placeholder="السعر" />
+                    <Input type="number" min="0" value={editingPrice.paidAmount}
+                      onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
+                      className="h-7 text-xs w-20 rounded-lg" placeholder="المدفوع" />
+                    <button
+                      type="button"
+                      onClick={() => setEditingPrice(p => p && { ...p, currency: p.currency === "USD" ? "LBP" : "USD" })}
+                      className="h-7 px-2 rounded-lg border text-xs font-bold bg-background hover:bg-muted"
+                    >
+                      {editingPrice.currency === "USD" ? "$" : "ل.ل"}
+                    </button>
+                    <Button size="icon" className="h-7 w-7 rounded-lg" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
+                      {savingPrice ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
+                    </Button>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg" onClick={() => setEditingPrice(null)}>
+                      <XIcon className="w-3 h-3" />
+                    </Button>
+                  </div>
+                ) : (
+                  <div className="flex items-center gap-2 text-sm bg-muted/40 rounded-xl px-3 py-2">
+                    <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
+                    {Number(order.price) > Number(order.paidAmount) && (
+                      <span className="text-rose-500 text-xs font-medium">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
+                    )}
+                    <button
+                      className="mr-auto text-muted-foreground hover:text-primary transition-colors"
+                      onClick={() => { const cur = ((order as any).currency === "LBP" ? "LBP" : "USD") as "USD"|"LBP"; setEditingPrice({ orderId: order.id, price: fromStored(Number(order.price), cur), paidAmount: fromStored(Number(order.paidAmount), cur), currency: cur }); }}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                )}
+
                 <StatusButtons
                   order={order}
                   isPending={updateStatus.isPending}
@@ -618,7 +693,9 @@ export default function Reception() {
         <DialogContent className="max-w-md" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <ScanLine className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <ScanLine className="w-4 h-4 text-primary" />
+              </span>
               نتيجة المسح
             </DialogTitle>
           </DialogHeader>
@@ -641,6 +718,7 @@ export default function Reception() {
               onClose={closeScanDialog}
               onPrint={setPrintChoiceOrder}
               onEdit={openEdit}
+              onToggleDelivery={handleToggleDelivery}
             />
           )}
 
@@ -660,6 +738,7 @@ export default function Reception() {
                   onStatus={status => changeStatus(order.id, status)}
                   onPrint={setPrintChoiceOrder}
                   onEdit={openEdit}
+                  onToggleDelivery={handleToggleDelivery}
                 />
               ))}
             </div>
@@ -677,7 +756,9 @@ export default function Reception() {
         <DialogContent className="max-w-md" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Package className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Package className="w-4 h-4 text-primary" />
+              </span>
               طلبية جديدة
             </DialogTitle>
           </DialogHeader>
@@ -783,7 +864,7 @@ export default function Reception() {
 
           <div className="flex gap-2 pt-2">
             <Button
-              className="flex-1"
+              className="flex-1 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20"
               onClick={handleCreate}
               disabled={createOrder.isPending || createCustomer.isPending}
             >
@@ -792,14 +873,14 @@ export default function Reception() {
                 : "حفظ الطلبية"
               }
             </Button>
-            <Button variant="outline" onClick={() => setOpen(false)}>إلغاء</Button>
+            <Button variant="outline" className="rounded-xl" onClick={() => setOpen(false)}>إلغاء</Button>
           </div>
         </DialogContent>
       </Dialog>
 
       {/* ── Print choice dialog ── */}
       <Dialog open={!!printChoiceOrder} onOpenChange={open => { if (!open) setPrintChoiceOrder(null); }}>
-        <DialogContent className="max-w-sm">
+        <DialogContent className="max-w-sm rounded-2xl">
           <DialogHeader>
             <DialogTitle className="text-center">طباعة الطلبية</DialogTitle>
           </DialogHeader>
@@ -808,23 +889,27 @@ export default function Reception() {
           </p>
           <div className="grid grid-cols-2 gap-3">
             <button
-              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              className="flex flex-col items-center gap-2 rounded-2xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
               onClick={() => { if (printChoiceOrder) printOrderLabel(printChoiceOrder as any); }}
             >
-              <Printer className="w-8 h-8 text-primary" />
+              <span className="bg-primary/10 rounded-full p-2.5">
+                <Printer className="w-6 h-6 text-primary" />
+              </span>
               <span className="font-semibold text-sm">نسخة الزبون</span>
               <span className="text-xs text-muted-foreground text-center">اسم • استلام • تسليم • سعر • باركود</span>
             </button>
             <button
-              className="flex flex-col items-center gap-2 rounded-xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
+              className="flex flex-col items-center gap-2 rounded-2xl border-2 border-border hover:border-primary hover:bg-primary/5 p-4 transition-colors"
               onClick={() => { if (printChoiceOrder) printBagLabel(printChoiceOrder as any); }}
             >
-              <Package className="w-8 h-8 text-primary" />
+              <span className="bg-primary/10 rounded-full p-2.5">
+                <Package className="w-6 h-6 text-primary" />
+              </span>
               <span className="font-semibold text-sm">بطاقة الكيس</span>
               <span className="text-xs text-muted-foreground text-center">اسم • قطع • تسليم • مبلغ • متبقي</span>
             </button>
           </div>
-          <Button variant="ghost" className="w-full mt-2 text-muted-foreground" onClick={() => setPrintChoiceOrder(null)}>
+          <Button variant="ghost" className="w-full mt-2 text-muted-foreground rounded-xl" onClick={() => setPrintChoiceOrder(null)}>
             تخطي
           </Button>
         </DialogContent>
@@ -835,7 +920,9 @@ export default function Reception() {
         <DialogContent className="max-w-md" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Pencil className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Pencil className="w-4 h-4 text-primary" />
+              </span>
               تعديل الطلبية
             </DialogTitle>
           </DialogHeader>
@@ -904,10 +991,10 @@ export default function Reception() {
             </div>
           )}
           <div className="flex gap-2 pt-2">
-            <Button className="flex-1" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
+            <Button className="flex-1 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20" onClick={handleSaveEdit} disabled={updateOrder.isPending}>
               {updateOrder.isPending ? <Loader2 className="w-4 h-4 animate-spin" /> : "حفظ التعديلات"}
             </Button>
-            <Button variant="outline" onClick={() => setEditingOrder(null)}>إلغاء</Button>
+            <Button variant="outline" className="rounded-xl" onClick={() => setEditingOrder(null)}>إلغاء</Button>
           </div>
         </DialogContent>
       </Dialog>

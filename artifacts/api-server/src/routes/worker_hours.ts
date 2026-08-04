@@ -36,6 +36,7 @@ router.get("/worker-hours", async (req, res) => {
         hoursWorked: workerHoursTable.hoursWorked,
         hourlyRate: workerHoursTable.hourlyRate,
         amount: workerHoursTable.amount,
+        currency: workerHoursTable.currency,
         notes: workerHoursTable.notes,
         createdAt: workerHoursTable.createdAt,
       })
@@ -60,12 +61,13 @@ router.get("/worker-hours", async (req, res) => {
 // POST /worker-hours
 router.post("/worker-hours", async (req, res) => {
   try {
-    const { workerId, date, fromTime, toTime, hourlyRate, notes } = req.body;
+    const { workerId, date, fromTime, toTime, hourlyRate, currency, notes } = req.body;
 
     if (!workerId || !date || !fromTime || !toTime || hourlyRate == null) {
       res.status(400).json({ error: "workerId, date, fromTime, toTime, hourlyRate are required" });
       return;
     }
+    const wageCurrency = currency === "LBP" ? "LBP" : "USD";
 
     if (fromTime === toTime) {
       res.status(400).json({ error: "توقيت البداية والنهاية لا يمكن أن يكونا متطابقين" });
@@ -88,6 +90,7 @@ router.post("/worker-hours", async (req, res) => {
       hoursWorked: String(hoursWorked),
       hourlyRate: String(hourlyRate),
       amount: String(amount),
+      currency: wageCurrency,
       notes: notes || null,
     }).returning();
 
@@ -101,6 +104,7 @@ router.post("/worker-hours", async (req, res) => {
       hoursWorked: Number(entry.hoursWorked),
       hourlyRate: Number(entry.hourlyRate),
       amount: Number(entry.amount),
+      currency: entry.currency,
       notes: entry.notes,
       createdAt: entry.createdAt.toISOString(),
     });

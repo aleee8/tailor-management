@@ -3,26 +3,28 @@ import { useListOrders, OrderStatus, Order } from "@workspace/api-client-react";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent } from "@/components/ui/card";
-import { AlertTriangle, CalendarDays, User, Package, HardHat, Clock } from "lucide-react";
-import { useCurrency } from "@/lib/currency";
+import { AlertTriangle, CalendarDays, Package, HardHat, Clock } from "lucide-react";
+import { formatOrderAmount } from "@/lib/currency";
 import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 
-const UNFINISHED: OrderStatus[] = [OrderStatus.pending, OrderStatus.in_progress];
+const UNFINISHED: OrderStatus[] = [OrderStatus.pending, OrderStatus.in_progress, OrderStatus.ready];
 
 /** Shared order card used by both alert dialogs */
-function OrderCard({ order, formatCurrency }: { order: Order; formatCurrency: (n: number) => string }) {
+function OrderCard({ order }: { order: Order }) {
   return (
-    <Card className="border-current/20">
-      <CardContent className="p-4 space-y-2">
+    <Card className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
+      <CardContent className="p-4 space-y-3">
         {/* Top row */}
         <div className="flex items-start justify-between gap-2">
-          <div className="space-y-0.5 min-w-0">
-            <div className="flex items-center gap-2">
-              <User className="w-4 h-4 text-muted-foreground shrink-0" />
-              <span className="font-bold text-base truncate">{order.customerName || "—"}</span>
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+              {(order.customerName || "؟").charAt(0)}
             </div>
-            <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+            <div className="space-y-0.5 min-w-0">
+              <span className="font-bold text-base truncate block">{order.customerName || "—"}</span>
+              <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+            </div>
           </div>
           <Badge variant="outline" className={STATUS_COLORS[order.status]}>
             {STATUS_ARABIC[order.status]}
@@ -59,11 +61,11 @@ function OrderCard({ order, formatCurrency }: { order: Order; formatCurrency: (n
         )}
 
         {/* Price */}
-        <div className="flex items-center gap-2 text-sm pt-0.5">
-          <span className="font-semibold">{formatCurrency(Number(order.price))}</span>
+        <div className="flex items-center gap-2 text-sm bg-muted/40 rounded-xl px-3 py-2">
+          <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
           {Number(order.price) > Number(order.paidAmount) && (
-            <span className="text-rose-500 text-xs">
-              متبقي: {formatCurrency(Number(order.price) - Number(order.paidAmount))}
+            <span className="text-rose-500 text-xs font-medium">
+              متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}
             </span>
           )}
         </div>
@@ -82,7 +84,6 @@ function OrderCard({ order, formatCurrency }: { order: Order; formatCurrency: (n
  */
 export function TodayAlertButton() {
   const { data: orders = [] } = useListOrders({});
-  const { formatCurrency } = useCurrency();
   const [open, setOpen] = React.useState(false);
 
   const today = new Date().toLocaleDateString("en-CA");
@@ -97,7 +98,7 @@ export function TodayAlertButton() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="relative flex items-center gap-1.5 rounded-lg bg-amber-500/20 hover:bg-amber-500/30 text-amber-900 border border-amber-400 px-3 py-1.5 text-xs font-bold transition-colors"
+        className="relative flex items-center gap-1.5 rounded-xl bg-amber-500/15 hover:bg-amber-500/25 text-amber-900 dark:text-amber-300 border border-amber-400/60 px-3 py-1.5 text-xs font-bold shadow-sm transition-colors"
       >
         <AlertTriangle className="w-4 h-4 text-amber-600 shrink-0" />
         <span>طلبيات اليوم</span>
@@ -107,9 +108,9 @@ export function TodayAlertButton() {
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" dir="rtl">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl" dir="rtl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-amber-700">
+            <DialogTitle className="flex items-center gap-2 text-amber-700 dark:text-amber-400">
               <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-red-600 text-white font-bold text-sm shrink-0">
                 {urgent.length}
               </span>
@@ -118,7 +119,7 @@ export function TodayAlertButton() {
           </DialogHeader>
           <div className="space-y-3 mt-2">
             {urgent.map((order) => (
-              <OrderCard key={order.id} order={order} formatCurrency={formatCurrency} />
+              <OrderCard key={order.id} order={order} />
             ))}
           </div>
         </DialogContent>
@@ -132,7 +133,6 @@ export function TodayAlertButton() {
  */
 export function OverdueAlertButton() {
   const { data: orders = [] } = useListOrders({});
-  const { formatCurrency } = useCurrency();
   const [open, setOpen] = React.useState(false);
 
   const today = new Date().toLocaleDateString("en-CA");
@@ -150,7 +150,7 @@ export function OverdueAlertButton() {
     <>
       <button
         onClick={() => setOpen(true)}
-        className="relative flex items-center gap-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white border border-red-700 px-3 py-1.5 text-xs font-bold transition-colors"
+        className="relative flex items-center gap-1.5 rounded-xl bg-gradient-to-l from-red-600 to-red-600/85 hover:shadow-md text-white border-0 shadow-sm shadow-red-600/20 px-3 py-1.5 text-xs font-bold transition-shadow"
       >
         <Clock className="w-4 h-4 shrink-0" />
         <span>متأخرة</span>
@@ -160,9 +160,9 @@ export function OverdueAlertButton() {
       </button>
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto" dir="rtl">
+        <DialogContent className="max-w-lg max-h-[85vh] overflow-y-auto rounded-2xl" dir="rtl">
           <DialogHeader>
-            <DialogTitle className="flex items-center gap-2 text-red-700">
+            <DialogTitle className="flex items-center gap-2 text-red-700 dark:text-red-400">
               <span className="inline-flex items-center justify-center w-7 h-7 rounded-full bg-red-600 text-white font-bold text-sm shrink-0">
                 {overdue.length}
               </span>
@@ -171,8 +171,8 @@ export function OverdueAlertButton() {
           </DialogHeader>
           <div className="space-y-3 mt-2">
             {overdue.map((order) => (
-              <div key={order.id} className="[&_.border-current\/20]:border-red-200 [&_.border-current\/20]:bg-red-50/50">
-                <OrderCard order={order} formatCurrency={formatCurrency} />
+              <div key={order.id} className="[&_.rounded-2xl]:border-red-200 [&_.rounded-2xl]:bg-red-50/50 dark:[&_.rounded-2xl]:bg-red-950/10">
+                <OrderCard order={order} />
               </div>
             ))}
           </div>

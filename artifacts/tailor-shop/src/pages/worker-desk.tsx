@@ -7,11 +7,7 @@ import {
   useScanOrderBarcode,
   OrderStatus,
 } from "@workspace/api-client-react";
-import {
-  getListOrdersQueryKey,
-  getScanOrderBarcodeQueryKey,
-  getGetOrderAssignmentHistoryQueryKey,
-} from "@workspace/api-client-react";
+import { getScanOrderBarcodeQueryKey } from "@workspace/api-client-react";
 import { useQueryClient } from "@tanstack/react-query";
 import { Card, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -20,15 +16,15 @@ import { Input } from "@/components/ui/input";
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import {
-  Scissors, LogOut, ScanLine, CheckCircle2, RotateCcw, PackageCheck,
-  User, Package, Loader2, X, CalendarDays, HardHat, Pencil, Check, ClipboardList,
+  Scissors, LogOut, ScanLine, CheckCircle2, PackageCheck,
+  User, Package, Loader2, X, CalendarDays, HardHat, Pencil, Check, ClipboardList, Wrench,
 } from "lucide-react";
 import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency, formatOrderAmount } from "@/lib/currency";
 import { TodayAlertButton, OverdueAlertButton } from "@/components/today-alert";
 import { toast } from "sonner";
-import { formatDate } from "@/lib/utils";
+import { formatDate, formatDateTime } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { AssignmentHistorySection } from "@/components/assignment-history";
 
@@ -132,8 +128,7 @@ export default function WorkerDesk() {
       {
         onSuccess: () => {
           toast.success(target === OrderStatus.ready ? "جاهزة ✓" : "قيد العمل ✓");
-          queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-          if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+          queryClient.invalidateQueries();
         },
         onError: () => toast.error("حدث خطأ"),
       },
@@ -144,11 +139,7 @@ export default function WorkerDesk() {
     setAssigning(orderId);
     try {
       await assignWorker(orderId, workerId);
-      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
-      // The assignment-history panel is cached for 5 minutes by default — without
-      // this it keeps showing the old worker/entry after a reassignment.
-      queryClient.invalidateQueries({ queryKey: getGetOrderAssignmentHistoryQueryKey(orderId) });
+      queryClient.invalidateQueries();
       toast.success("تم تغيير العامل");
     } catch {
       toast.error("حدث خطأ");
@@ -165,8 +156,7 @@ export default function WorkerDesk() {
     setSavingPrice(true);
     try {
       await patchPrice(orderId, price, paidAmount, editingPrice.currency);
-      queryClient.invalidateQueries({ queryKey: getListOrdersQueryKey() });
-      if (scanQuery) queryClient.invalidateQueries({ queryKey: getScanOrderBarcodeQueryKey(scanQuery) });
+      queryClient.invalidateQueries();
       toast.success("تم تحديث السعر ✓");
       setEditingPrice(null);
     } catch {
@@ -184,26 +174,26 @@ export default function WorkerDesk() {
   return (
     <div dir="rtl" className="min-h-screen bg-muted/30 pb-10">
       {/* Header */}
-      <div className="bg-primary text-primary-foreground py-4 px-4 shadow-md">
-        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3">
+      <div className="relative bg-gradient-to-br from-primary to-primary/85 text-primary-foreground py-5 px-4 shadow-lg border-b-2 border-secondary/50">
+        <div className="max-w-2xl mx-auto flex items-center justify-between gap-3 flex-wrap">
           <div className="flex items-center gap-3">
-            <div className="bg-primary-foreground/15 p-2 rounded-lg">
-              <Scissors className="w-6 h-6" />
+            <div className="bg-secondary/20 p-2.5 rounded-2xl shadow-inner shrink-0">
+              <Scissors className="w-6 h-6 text-secondary" />
             </div>
             <div>
-              <h1 className="text-lg font-bold leading-none">محل الخياطة</h1>
-              <p className="text-primary-foreground/70 text-xs mt-0.5">لوحة العمال</p>
+              <h1 className="text-xl font-bold leading-none tracking-tight">محل الخياطة</h1>
+              <p className="text-primary-foreground/70 text-xs mt-1">لوحة العمال</p>
             </div>
           </div>
-          <div className="flex items-center gap-2">
+          <div className="flex items-center gap-2 flex-wrap">
             <OverdueAlertButton />
             <TodayAlertButton />
-            <Badge variant="secondary">{activeOrders.length} طلبية</Badge>
+            <Badge variant="secondary" className="rounded-full px-3 py-1 font-bold">{activeOrders.length} طلبية</Badge>
             {user?.role === "reception" && (
               <Button
                 variant="ghost"
                 size="sm"
-                className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs"
+                className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 gap-1.5 text-xs rounded-xl"
                 onClick={() => navigate("/reception")}
               >
                 <ClipboardList className="w-4 h-4" />
@@ -212,7 +202,7 @@ export default function WorkerDesk() {
             )}
             <Button
               variant="ghost" size="icon"
-              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10"
+              className="text-primary-foreground/80 hover:text-primary-foreground hover:bg-primary-foreground/10 rounded-xl"
               onClick={async () => { await logout(); window.location.href = "/login"; }}
             >
               <LogOut className="w-5 h-5" />
@@ -231,13 +221,13 @@ export default function WorkerDesk() {
               value={scanInput}
               onChange={e => setScanInput(e.target.value)}
               placeholder="امسح الباركود أو ابحث بالاسم..."
-              className="pr-9 font-mono text-sm h-9"
+              className="pr-9 font-mono text-sm h-10 rounded-xl shadow-sm"
               autoComplete="off"
               autoCorrect="off"
               spellCheck={false}
             />
           </div>
-          <Button type="submit" size="sm" className="h-9 px-4" disabled={!scanInput.trim() || scanLoading}>
+          <Button type="submit" size="sm" className="h-10 px-4 gap-1.5 rounded-xl shadow-sm" disabled={!scanInput.trim() || scanLoading}>
             {scanLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "بحث"}
           </Button>
         </form>
@@ -248,7 +238,9 @@ export default function WorkerDesk() {
         <DialogContent className="max-w-sm" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Package className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Package className="w-4 h-4 text-primary" />
+              </span>
               {scannedOrder ? scannedOrder.orderNumber : scanQuery ? `نتائج: ${scanQuery}` : "بحث"}
             </DialogTitle>
           </DialogHeader>
@@ -265,11 +257,16 @@ export default function WorkerDesk() {
             <div className="space-y-3 max-h-[60vh] overflow-y-auto">
               <p className="text-xs text-muted-foreground">{nameMatches.length} نتيجة</p>
               {nameMatches.map(order => (
-                <div key={order.id} className="border rounded-lg p-3 space-y-2 bg-muted/20">
+                <div key={order.id} className="border border-border/60 rounded-2xl p-3 space-y-2 bg-card shadow-sm">
                   <div className="flex items-center justify-between gap-2">
-                    <div>
-                      <div className="font-bold text-sm">{order.customerName || "—"}</div>
-                      <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                    <div className="flex items-center gap-2.5 min-w-0">
+                      <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold text-sm shrink-0">
+                        {(order.customerName || "؟").charAt(0)}
+                      </div>
+                      <div className="min-w-0">
+                        <div className="font-bold text-sm truncate">{order.customerName || "—"}</div>
+                        <div className="font-mono text-xs text-muted-foreground">{order.orderNumber}</div>
+                      </div>
                     </div>
                     <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
                       {STATUS_ARABIC[order.status]}
@@ -282,19 +279,19 @@ export default function WorkerDesk() {
                   </div>
                   {order.status !== OrderStatus.delivered && (
                     <div className="flex gap-1.5">
-                      <Button size="sm" className="flex-1 gap-1 text-xs"
-                        variant={order.status === OrderStatus.in_progress ? "default" : "outline"}
-                        style={order.status === OrderStatus.in_progress ? { background: "#2563eb" } : {}}
+                      <Button size="sm"
+                        className={`flex-1 gap-1 text-xs rounded-xl border-0 shadow-none transition-colors ${order.status === OrderStatus.in_progress ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"}`}
                         disabled={updateStatus.isPending || order.status === OrderStatus.in_progress}
                         onClick={() => setStatus(order.id, OrderStatus.in_progress)}>
-                        <RotateCcw className="w-3 h-3" />قيد العمل
+                        <Wrench className="w-3 h-3" />قيد العمل
                       </Button>
-                      <Button size="sm" className="flex-1 gap-1 text-xs bg-emerald-600 hover:bg-emerald-700 text-white"
+                      <Button size="sm"
+                        className={`flex-1 gap-1 text-xs rounded-xl border-0 shadow-none transition-colors ${order.status === OrderStatus.ready ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"}`}
                         disabled={updateStatus.isPending || order.status === OrderStatus.ready}
                         onClick={() => setStatus(order.id, OrderStatus.ready)}>
                         <CheckCircle2 className="w-3 h-3" />جاهزة
                       </Button>
-                      <Button size="sm" className="flex-1 gap-1 text-xs bg-gray-700 hover:bg-gray-800 text-white"
+                      <Button size="sm" className="flex-1 gap-1 text-xs rounded-xl border-0 shadow-none transition-colors bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/60 dark:text-slate-300"
                         disabled={updateStatus.isPending}
                         onClick={() => setStatus(order.id, OrderStatus.delivered)}>
                         <PackageCheck className="w-3 h-3" />تسليم
@@ -331,7 +328,7 @@ export default function WorkerDesk() {
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <CalendarDays className="w-4 h-4 shrink-0" />
-                  <span>استلام: <span className="text-foreground font-medium">{formatDate(scannedOrder.createdAt)}</span></span>
+                  <span>استلام: <span className="text-foreground font-medium">{formatDateTime(scannedOrder.createdAt)}</span></span>
                 </div>
                 <div className="flex items-center gap-2 text-muted-foreground">
                   <CalendarDays className="w-4 h-4 shrink-0 text-amber-500" />
@@ -369,14 +366,17 @@ export default function WorkerDesk() {
                     </Button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2">
-                    <span className="font-bold text-base">{formatOrderAmount(Number(scannedOrder.price), (scannedOrder as any).currency)}</span>
+                  <div className="flex items-center gap-2 bg-muted/40 rounded-xl px-3 py-2">
+                    <span className="font-bold text-base text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(scannedOrder.price), (scannedOrder as any).currency)}</span>
                     {Number(scannedOrder.price) > Number(scannedOrder.paidAmount) && (
-                      <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(scannedOrder.price) - Number(scannedOrder.paidAmount), (scannedOrder as any).currency)}</span>
+                      <span className="text-rose-500 text-xs font-medium">متبقي: {formatOrderAmount(Number(scannedOrder.price) - Number(scannedOrder.paidAmount), (scannedOrder as any).currency)}</span>
                     )}
-                    <Button variant="ghost" size="icon" className="h-7 w-7 mr-auto" onClick={() => startEditPrice(scannedOrder)}>
+                    <button
+                      className="mr-auto text-muted-foreground hover:text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors"
+                      onClick={() => startEditPrice(scannedOrder)}
+                    >
                       <Pencil className="w-3.5 h-3.5" />
-                    </Button>
+                    </button>
                   </div>
                 )}
               </div>
@@ -393,7 +393,7 @@ export default function WorkerDesk() {
                     onValueChange={v => handleAssign(scannedOrder.id, v === "none" ? null : parseInt(v))}
                     disabled={assigning === scannedOrder.id}
                   >
-                    <SelectTrigger className="h-9 text-sm flex-1">
+                    <SelectTrigger className="h-9 text-sm flex-1 rounded-lg">
                       <div className="flex items-center gap-2">
                         <HardHat className="w-4 h-4 text-muted-foreground" />
                         <SelectValue placeholder="غير محدد" />
@@ -414,18 +414,15 @@ export default function WorkerDesk() {
               <div className="flex gap-2 pt-1 flex-wrap">
                 {scannedOrder.status !== OrderStatus.delivered && (<>
                   <Button
-                    className="flex-1 gap-1.5"
-                    variant={scannedOrder.status === OrderStatus.in_progress ? "default" : "outline"}
-                    style={scannedOrder.status === OrderStatus.in_progress ? { background: "#2563eb" } : {}}
+                    className={`flex-1 gap-1.5 rounded-xl border-0 shadow-none transition-colors ${scannedOrder.status === OrderStatus.in_progress ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"}`}
                     disabled={updateStatus.isPending || scannedOrder.status === OrderStatus.in_progress}
                     onClick={() => setStatus(scannedOrder.id, OrderStatus.in_progress)}
                   >
-                    <RotateCcw className="w-4 h-4" />
+                    <Wrench className="w-4 h-4" />
                     قيد العمل
                   </Button>
                   <Button
-                    className="flex-1 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
-                    variant="default"
+                    className={`flex-1 gap-1.5 rounded-xl border-0 shadow-none transition-colors ${scannedOrder.status === OrderStatus.ready ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"}`}
                     disabled={updateStatus.isPending || scannedOrder.status === OrderStatus.ready}
                     onClick={() => setStatus(scannedOrder.id, OrderStatus.ready)}
                   >
@@ -433,8 +430,7 @@ export default function WorkerDesk() {
                     جاهزة
                   </Button>
                   <Button
-                    className="flex-1 gap-1.5 bg-gray-700 hover:bg-gray-800 text-white"
-                    variant="default"
+                    className="flex-1 gap-1.5 rounded-xl border-0 shadow-none transition-colors bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/60 dark:text-slate-300"
                     disabled={updateStatus.isPending}
                     onClick={() => setStatus(scannedOrder.id, OrderStatus.delivered)}
                   >
@@ -442,7 +438,7 @@ export default function WorkerDesk() {
                     تم التسليم
                   </Button>
                 </>)}
-                <Button variant="ghost" size="icon" onClick={closeDialog}><X className="w-4 h-4" /></Button>
+                <Button variant="outline" size="icon" className="rounded-xl" onClick={closeDialog}><X className="w-4 h-4" /></Button>
               </div>
             </div>
           )}
@@ -456,21 +452,28 @@ export default function WorkerDesk() {
             <Loader2 className="w-8 h-8 animate-spin text-muted-foreground" />
           </div>
         ) : activeOrders.length === 0 ? (
-          <Card>
+          <Card className="rounded-2xl border-dashed">
             <CardContent className="py-12 text-center text-muted-foreground">
-              <CheckCircle2 className="w-10 h-10 mx-auto mb-3 opacity-25" />
+              <div className="w-14 h-14 rounded-full bg-muted flex items-center justify-center mx-auto mb-3">
+                <CheckCircle2 className="w-6 h-6 opacity-50" />
+              </div>
               لا توجد طلبيات حالياً
             </CardContent>
           </Card>
         ) : (
           activeOrders.map(order => (
-            <Card key={order.id} className="overflow-hidden">
+            <Card key={order.id} className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
               <CardContent className="p-4 space-y-3">
                 {/* Top row */}
                 <div className="flex items-start justify-between gap-2">
-                  <div className="space-y-0.5 min-w-0">
-                    <div className="font-bold text-base truncate">{order.customerName || "—"}</div>
-                    <div className="text-xs text-muted-foreground font-mono">{order.orderNumber}</div>
+                  <div className="flex items-start gap-3 min-w-0">
+                    <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0 mt-0.5">
+                      {(order.customerName || "؟").charAt(0)}
+                    </div>
+                    <div className="space-y-0.5 min-w-0">
+                      <div className="font-bold text-base truncate">{order.customerName || "—"}</div>
+                      <div className="text-xs text-muted-foreground font-mono">{order.orderNumber}</div>
+                    </div>
                   </div>
                   <Badge variant="outline" className={`shrink-0 ${STATUS_COLORS[order.status]}`}>
                     {STATUS_ARABIC[order.status]}
@@ -494,35 +497,38 @@ export default function WorkerDesk() {
 
                 {/* Price row */}
                 {editingPrice?.orderId === order.id ? (
-                  <div className="flex items-center gap-1.5 flex-wrap">
+                  <div className="flex items-center gap-1.5 flex-wrap bg-muted/40 rounded-xl p-2">
                     <Input
                       type="number" min="0"
                       value={editingPrice.price}
                       onChange={e => setEditingPrice(p => p && { ...p, price: e.target.value })}
-                      className="h-7 text-xs w-24" placeholder="السعر"
+                      className="h-7 text-xs w-24 rounded-lg" placeholder="السعر"
                     />
                     <Input
                       type="number" min="0"
                       value={editingPrice.paidAmount}
                       onChange={e => setEditingPrice(p => p && { ...p, paidAmount: e.target.value })}
-                      className="h-7 text-xs w-24" placeholder="المدفوع"
+                      className="h-7 text-xs w-24 rounded-lg" placeholder="المدفوع"
                     />
-                    <Button size="icon" className="h-7 w-7" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
+                    <Button size="icon" className="h-7 w-7 rounded-lg" disabled={savingPrice} onClick={() => handleSavePrice(order.id)}>
                       {savingPrice ? <Loader2 className="w-3 h-3 animate-spin" /> : <Check className="w-3 h-3" />}
                     </Button>
-                    <Button variant="ghost" size="icon" className="h-7 w-7" onClick={() => setEditingPrice(null)}>
+                    <Button variant="ghost" size="icon" className="h-7 w-7 rounded-lg" onClick={() => setEditingPrice(null)}>
                       <X className="w-3 h-3" />
                     </Button>
                   </div>
                 ) : (
-                  <div className="flex items-center gap-2 text-sm">
-                    <span className="font-semibold">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
+                  <div className="flex items-center gap-2 text-sm bg-muted/40 rounded-xl px-3 py-2">
+                    <span className="font-bold text-amber-600 dark:text-amber-400">{formatOrderAmount(Number(order.price), (order as any).currency)}</span>
                     {Number(order.price) > Number(order.paidAmount) && (
-                      <span className="text-rose-500 text-xs">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
+                      <span className="text-rose-500 text-xs font-medium">متبقي: {formatOrderAmount(Number(order.price) - Number(order.paidAmount), (order as any).currency)}</span>
                     )}
-                    <Button variant="ghost" size="icon" className="h-6 w-6 mr-auto" onClick={() => startEditPrice(order)}>
-                      <Pencil className="w-3 h-3 text-muted-foreground" />
-                    </Button>
+                    <button
+                      className="mr-auto text-muted-foreground hover:text-primary hover:bg-primary/10 p-1.5 rounded-full transition-colors"
+                      onClick={() => startEditPrice(order)}
+                    >
+                      <Pencil className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 )}
 
@@ -534,7 +540,7 @@ export default function WorkerDesk() {
                     onValueChange={v => handleAssign(order.id, v === "none" ? null : parseInt(v))}
                     disabled={assigning === order.id}
                   >
-                    <SelectTrigger className="h-8 text-sm flex-1">
+                    <SelectTrigger className="h-8 text-sm flex-1 rounded-lg">
                       <SelectValue placeholder="غير محدد" />
                     </SelectTrigger>
                     <SelectContent>
@@ -551,18 +557,15 @@ export default function WorkerDesk() {
                 {order.status !== OrderStatus.delivered && (
                   <div className="flex gap-2">
                     <Button
-                      className="flex-1 h-10 gap-1.5"
-                      variant={order.status === OrderStatus.in_progress ? "default" : "outline"}
-                      style={order.status === OrderStatus.in_progress ? { background: "#2563eb" } : {}}
+                      className={`flex-1 h-10 gap-1.5 rounded-xl border-0 shadow-none transition-colors ${order.status === OrderStatus.in_progress ? "bg-blue-600 text-white" : "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300"}`}
                       disabled={updateStatus.isPending || order.status === OrderStatus.in_progress}
                       onClick={() => setStatus(order.id, OrderStatus.in_progress)}
                     >
-                      <RotateCcw className="w-4 h-4" />
+                      <Wrench className="w-4 h-4" />
                       قيد العمل
                     </Button>
                     <Button
-                      className="flex-1 h-10 gap-1.5 bg-emerald-600 hover:bg-emerald-700 text-white border-emerald-600"
-                      variant="default"
+                      className={`flex-1 h-10 gap-1.5 rounded-xl border-0 shadow-none transition-colors ${order.status === OrderStatus.ready ? "bg-emerald-600 text-white" : "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300"}`}
                       disabled={updateStatus.isPending || order.status === OrderStatus.ready}
                       onClick={() => setStatus(order.id, OrderStatus.ready)}
                     >
@@ -570,8 +573,7 @@ export default function WorkerDesk() {
                       جاهزة
                     </Button>
                     <Button
-                      className="flex-1 h-10 gap-1.5 bg-gray-700 hover:bg-gray-800 text-white"
-                      variant="default"
+                      className="flex-1 h-10 gap-1.5 rounded-xl border-0 shadow-none transition-colors bg-slate-100 text-slate-700 hover:bg-slate-200 dark:bg-slate-800/60 dark:text-slate-300"
                       disabled={updateStatus.isPending}
                       onClick={() => setStatus(order.id, OrderStatus.delivered)}
                     >

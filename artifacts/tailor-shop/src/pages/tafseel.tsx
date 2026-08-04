@@ -1,6 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { useQueryClient } from "@tanstack/react-query";
-import { useListCustomers, useCreateCustomer, getListCustomersQueryKey } from "@workspace/api-client-react";
+import { useListCustomers, useCreateCustomer } from "@workspace/api-client-react";
 import { getStoredToken } from "@/lib/auth";
 import { useCurrency } from "@/lib/currency";
 import { formatDate } from "@/lib/utils";
@@ -43,6 +43,12 @@ const STATUS_COLORS: Record<string, string> = {
   in_progress: "border-blue-400 text-blue-700 bg-blue-50",
   ready: "border-emerald-400 text-emerald-700 bg-emerald-50",
   delivered: "border-gray-400 text-gray-600 bg-gray-50",
+};
+const STATUS_SOFT: Record<string, string> = {
+  pending: "bg-amber-50 text-amber-700 hover:bg-amber-100 dark:bg-amber-950/40 dark:text-amber-300",
+  in_progress: "bg-blue-50 text-blue-700 hover:bg-blue-100 dark:bg-blue-950/40 dark:text-blue-300",
+  ready: "bg-emerald-50 text-emerald-700 hover:bg-emerald-100 dark:bg-emerald-950/40 dark:text-emerald-300",
+  delivered: "bg-gray-100 text-gray-700 hover:bg-gray-200 dark:bg-gray-800/40 dark:text-gray-300",
 };
 const STATUSES = ["pending", "in_progress", "ready", "delivered"];
 
@@ -121,7 +127,7 @@ export default function Tafseel() {
   const createMut = useMutation({
     mutationFn: API.create,
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      queryClient.invalidateQueries();
       toast.success("تمت إضافة طلبية التفصيل");
       setDialogOpen(false);
     },
@@ -130,7 +136,7 @@ export default function Tafseel() {
   const updateMut = useMutation({
     mutationFn: ({ id, body }: { id: number; body: object }) => API.update(id, body),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: QUERY_KEY });
+      queryClient.invalidateQueries();
       toast.success("تم التحديث");
       setDialogOpen(false);
       setEditingId(null);
@@ -139,7 +145,7 @@ export default function Tafseel() {
   });
   const deleteMut = useMutation({
     mutationFn: API.remove,
-    onSuccess: () => { queryClient.invalidateQueries({ queryKey: QUERY_KEY }); toast.success("تم الحذف"); },
+    onSuccess: () => { queryClient.invalidateQueries(); toast.success("تم الحذف"); },
     onError: () => toast.error("حدث خطأ عند الحذف"),
   });
 
@@ -230,7 +236,7 @@ export default function Tafseel() {
           { data: { name: form.customerQuery.trim(), phone: form.newCustomerPhone.trim() || undefined } },
           {
             onSuccess: (c) => {
-              queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+              queryClient.invalidateQueries();
               setForm(f => ({ ...f, customerId: String(c.id), newCustomerPhone: "" }));
               updateMut.mutate({
                 id: editingId!,
@@ -263,7 +269,7 @@ export default function Tafseel() {
         {
           onSuccess: (c) => {
             toast.success(`تمت إضافة الزبون "${c.name}"`);
-            queryClient.invalidateQueries({ queryKey: getListCustomersQueryKey() });
+            queryClient.invalidateQueries();
             doCreate(c.id);
           },
           onError: () => toast.error("حدث خطأ أثناء إضافة الزبون"),
@@ -319,10 +325,12 @@ export default function Tafseel() {
           <button
             key={s}
             onClick={() => setFilterStatus(s)}
-            className={`px-3 py-1 rounded-full text-xs font-medium border transition-colors ${
+            className={`px-3 py-1.5 rounded-xl text-xs font-medium border-0 shadow-none transition-colors ${
               filterStatus === s
-                ? "bg-primary text-primary-foreground border-primary"
-                : "border-muted-foreground/30 text-muted-foreground hover:border-primary/50"
+                ? "bg-primary text-primary-foreground"
+                : s === "all"
+                  ? "bg-muted text-muted-foreground hover:bg-muted/70"
+                  : STATUS_SOFT[s]
             }`}
           >
             {s === "all" ? "الكل" : STATUS_ARABIC[s]}
@@ -355,12 +363,14 @@ export default function Tafseel() {
         const remaining = order.price - order.paidAmount;
         const hasMeasurements = order.measurements && Object.values(order.measurements).some(v => v);
         return (
-          <Card key={order.id}>
+          <Card key={order.id} className="rounded-2xl border-border/60 shadow-sm hover:shadow-md transition-shadow">
             <CardContent className="p-4 space-y-2">
-              <div className="flex items-start gap-2">
+              <div className="flex items-start gap-3">
+                <div className="w-10 h-10 rounded-full bg-primary/10 text-primary flex items-center justify-center font-bold shrink-0">
+                  {(order.customerName || "؟").charAt(0)}
+                </div>
                 <div className="flex-1 min-w-0 space-y-1">
                   <div className="flex items-center gap-2">
-                    <User className="w-4 h-4 text-muted-foreground shrink-0" />
                     <span className="font-bold text-base truncate">{order.customerName || "— زبون غير محدد"}</span>
                   </div>
                   <div className="flex flex-wrap gap-x-3 gap-y-0.5 text-sm text-muted-foreground">
@@ -373,7 +383,7 @@ export default function Tafseel() {
                     )}
                   </div>
                   <div className="flex items-center gap-2 text-sm">
-                    <span className="font-semibold">{formatCurrency(order.price)}</span>
+                    <span className="text-amber-600 dark:text-amber-400 font-bold">{formatCurrency(order.price)}</span>
                     {remaining > 0
                       ? <span className="text-rose-500 text-xs">متبقي: {formatCurrency(remaining)}</span>
                       : order.price > 0 && <span className="text-emerald-600 text-xs">✓ مدفوع</span>
@@ -386,16 +396,16 @@ export default function Tafseel() {
                   </Badge>
                   <div className="flex gap-1">
                     <button
-                      className="p-1 rounded text-muted-foreground hover:text-foreground"
+                      className="p-1.5 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
                       title="طباعة"
                       onClick={() => printTafseelOrder(order)}
                     ><Printer className="w-3.5 h-3.5" /></button>
                     <button
-                      className="p-1 rounded text-muted-foreground hover:text-foreground"
+                      className="p-1.5 rounded-full text-muted-foreground hover:text-primary hover:bg-primary/10 transition-colors"
                       onClick={() => openEdit(order)}
                     ><Pencil className="w-3.5 h-3.5" /></button>
                     <button
-                      className="p-1 rounded text-muted-foreground hover:text-rose-600"
+                      className="p-1.5 rounded-full text-muted-foreground hover:text-rose-600 hover:bg-rose-500/10 transition-colors"
                       onClick={() => { if (confirm("حذف هذه الطلبية؟")) deleteMut.mutate(order.id); }}
                     ><Trash2 className="w-3.5 h-3.5" /></button>
                   </div>
@@ -406,8 +416,8 @@ export default function Tafseel() {
               <div className="flex gap-1.5 flex-wrap pt-1">
                 {STATUSES.filter(s => s !== order.status).map(s => (
                   <Button
-                    key={s} size="sm" variant="outline"
-                    className="h-7 text-xs px-2.5"
+                    key={s} size="sm" variant="ghost"
+                    className={`h-7 text-xs px-2.5 rounded-xl border-0 shadow-none ${STATUS_SOFT[s]}`}
                     disabled={updateMut.isPending}
                     onClick={() => updateMut.mutate({ id: order.id, body: { status: s } })}
                   >
@@ -428,7 +438,7 @@ export default function Tafseel() {
                     {expanded ? <ChevronUp className="w-3 h-3" /> : <ChevronDown className="w-3 h-3" />}
                   </button>
                   {expanded && (
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 border rounded-lg p-3 bg-muted/30 text-sm">
+                    <div className="grid grid-cols-2 gap-x-4 gap-y-1 rounded-xl p-3 bg-muted/30 text-sm">
                       {MEASUREMENT_LABELS.map(({ key, label }) => {
                         const val = order.measurements?.[key];
                         if (!val) return null;
@@ -457,7 +467,9 @@ export default function Tafseel() {
         <DialogContent className="max-w-lg max-h-[90vh] overflow-y-auto" dir="rtl">
           <DialogHeader>
             <DialogTitle className="flex items-center gap-2">
-              <Scissors className="w-5 h-5 text-primary" />
+              <span className="bg-primary/10 rounded-full p-1.5 flex items-center justify-center">
+                <Scissors className="w-4 h-4 text-primary" />
+              </span>
               {editingId ? "تعديل طلبية تفصيل" : "طلبية تفصيل جديدة"}
             </DialogTitle>
           </DialogHeader>
@@ -642,11 +654,11 @@ export default function Tafseel() {
             </div>
 
             <div className="flex gap-2 pt-1">
-              <Button type="submit" className="flex-1" disabled={isPending}>
+              <Button type="submit" className="flex-1 rounded-xl bg-gradient-to-l from-primary to-primary/85 border-0 shadow-md shadow-primary/20" disabled={isPending}>
                 {isPending && <Loader2 className="w-4 h-4 animate-spin ml-2" />}
                 {editingId ? "حفظ التعديلات" : "إضافة الطلبية"}
               </Button>
-              <Button type="button" variant="outline"
+              <Button type="button" variant="outline" className="rounded-xl"
                 onClick={() => { setDialogOpen(false); setEditingId(null); }}>
                 إلغاء
               </Button>

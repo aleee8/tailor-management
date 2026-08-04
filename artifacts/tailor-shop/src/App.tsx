@@ -21,6 +21,7 @@ import Reception  from '@/pages/reception';
 import ReceptionCustomers from '@/pages/reception-customers';
 import WorkerDesk from '@/pages/worker-desk';
 import WorkerPortal from '@/pages/worker-portal';
+import DeliveryPortal from '@/pages/delivery';
 
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, staleTime: 5 * 60 * 1000 } },
@@ -42,6 +43,7 @@ function LoginRoute() {
     if (!user) return;
     if (user.role === 'admin')     navigate('/');
     else if (user.role === 'reception') navigate('/reception');
+    else if (user.role === 'delivery')  navigate('/delivery');
     else navigate('/work');
   }, [user, navigate]);
   if (user === undefined) return <LoadingScreen />;
@@ -58,6 +60,7 @@ function RequireAdmin({ children }: { children: React.ReactNode }) {
     if (!user)                    { navigate('/login'); return; }
     if (user.role === 'reception') { navigate('/reception'); return; }
     if (user.role === 'worker')    { navigate('/work'); return; }
+    if (user.role === 'delivery')  { navigate('/delivery'); return; }
   }, [user, navigate]);
   if (user === undefined) return <LoadingScreen />;
   if (!user || user.role !== 'admin') return null;
@@ -72,9 +75,25 @@ function RequireReception({ children }: { children: React.ReactNode }) {
     if (user === undefined) return;
     if (!user)                 { navigate('/login'); return; }
     if (user.role === 'worker') { navigate('/work'); return; }
+    if (user.role === 'delivery') { navigate('/delivery'); return; }
   }, [user, navigate]);
   if (user === undefined) return <LoadingScreen />;
-  if (!user || user.role === 'worker') return null;
+  if (!user || user.role === 'worker' || user.role === 'delivery') return null;
+  return <>{children}</>;
+}
+
+/** Admin or Delivery */
+function RequireDelivery({ children }: { children: React.ReactNode }) {
+  const { user } = useAuth();
+  const [, navigate] = useLocation();
+  useEffect(() => {
+    if (user === undefined) return;
+    if (!user)                     { navigate('/login'); return; }
+    if (user.role === 'reception') { navigate('/reception'); return; }
+    if (user.role === 'worker')    { navigate('/work'); return; }
+  }, [user, navigate]);
+  if (user === undefined) return <LoadingScreen />;
+  if (!user || (user.role !== 'delivery' && user.role !== 'admin')) return null;
   return <>{children}</>;
 }
 
@@ -116,6 +135,20 @@ function Router() {
         </RequireAuth>
       </Route>
 
+      {/* Worker portal — opened by scanning a worker's barcode (WRK-xxx) at /scan */}
+      <Route path="/worker/:id">
+        <RequireAuth>
+          <WorkerPortal />
+        </RequireAuth>
+      </Route>
+
+      {/* Delivery standalone page */}
+      <Route path="/delivery">
+        <RequireDelivery>
+          <DeliveryPortal />
+        </RequireDelivery>
+      </Route>
+
       {/* Admin pages inside full Layout */}
       <Route>
         <RequireAdmin>
@@ -129,7 +162,6 @@ function Router() {
               <Route path="/reports"  component={Reports} />
               <Route path="/scan"     component={ScanBarcode} />
               <Route path="/tafseel" component={Tafseel} />
-              <Route path="/worker-portal" component={WorkerPortal} />
               <Route component={NotFound} />
             </Switch>
           </Layout>
