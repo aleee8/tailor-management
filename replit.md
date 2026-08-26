@@ -4,13 +4,37 @@
 
 ## Run & Operate
 
-- `pnpm --filter @workspace/api-server run dev` — run the API server (port 8080)
-- `pnpm --filter @workspace/tailor-shop run dev` — run the frontend (port 21771)
+- `pnpm run dev:api` — run the API server (port 8080)
+- `pnpm run dev:web` — run the frontend (port 21771)
+- `pnpm run db:check` — verify DATABASE_URL connects and every table exists
+- `pnpm run db:push` — push DB schema changes
+- `pnpm run db:seed` — insert the starting worker roster (safe to re-run)
 - `pnpm run typecheck` — full typecheck across all packages
 - `pnpm run build` — typecheck + build all packages
 - `pnpm --filter @workspace/api-spec run codegen` — regenerate API hooks and Zod schemas from the OpenAPI spec
-- `pnpm --filter @workspace/db run push` — push DB schema changes (dev only)
-- Required env: `DATABASE_URL` — Postgres connection string
+
+## Database setup
+
+The app runs on a real PostgreSQL database — there is no mock or in-memory mode.
+
+1. Copy `.env.example` to `.env` in the repo root.
+2. Paste the Postgres connection string into `DATABASE_URL`. For Supabase use
+   the **Session pooler** string (port 5432), not the Transaction pooler —
+   `db:push` runs DDL, which the transaction pooler rejects.
+3. Fill in the four role passwords (`ADMIN_PASSWORD` etc.). The server refuses
+   to start without them unless `ALLOW_DEFAULT_PASSWORDS=true`.
+4. `pnpm run db:push` — creates the tables.
+5. `pnpm run db:seed` — adds the worker roster.
+6. `pnpm run db:check` — confirms it all landed.
+
+TLS is turned on automatically for any non-localhost host, without verifying the
+certificate chain (Supabase's CA isn't in Node's default trust store). To verify
+it properly, download the CA certificate from Supabase's database settings and
+point `PGSSLROOTCERT` at the file.
+
+`.env` is gitignored and loaded with `override: true`, so it beats any stale
+`DATABASE_URL` left in the machine's own environment. Deployments have no
+`.env` file, so platform secrets are unaffected.
 
 ## Stack
 
@@ -55,7 +79,7 @@
 
 ## Gotchas
 
-- After any schema change: run `pnpm --filter @workspace/db run push` then restart the API server
+- After any schema change: run `pnpm run db:push` then restart the API server
 - After any OpenAPI spec change: run `pnpm --filter @workspace/api-spec run codegen` then restart the frontend
 - Drizzle `numeric` columns store as strings — always convert to/from Number in routes
 
