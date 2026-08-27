@@ -42,4 +42,18 @@ app.use(express.urlencoded({ extended: true }));
 app.use("/api", authMiddleware);
 app.use("/api", router);
 
+// Express 5 forwards a rejected async handler here. Without this, failures
+// leave as an HTML "Internal Server Error" page that the Arabic UI cannot parse,
+// and the underlying reason never reaches the logs — a driver error wraps the
+// real fault in `cause`, which pino's default serializer drops.
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
+  const causes: string[] = [];
+  for (let c = err?.cause, depth = 0; c && depth < 5; c = c.cause, depth++) {
+    causes.push(`${c.code ? c.code + ": " : ""}${c.message ?? String(c)}`);
+  }
+  logger.error({ err, causes, code: err?.code }, "Unhandled request error");
+  if (res.headersSent) return;
+  res.status(500).json({ error: "خطأ في الخادم" });
+});
+
 export default app;
