@@ -16,6 +16,7 @@ import { getStoredToken } from "@/lib/auth";
 import { Package, Clock, CheckCircle2, CheckSquare, Coins, ArrowUpRight, ArrowDownRight, AlertTriangle, ChevronLeft, TrendingUp, Truck } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Skeleton } from "@/components/ui/skeleton";
+import { apiUrl } from "@/lib/api-base";
 
 type DeliveryStats = {
   ordersAddedThisMonth: number;
@@ -27,7 +28,7 @@ type DeliveryStats = {
 
 async function fetchDeliveryStats(): Promise<DeliveryStats> {
   const token = getStoredToken();
-  const res = await fetch("/api/dashboard/delivery-stats", {
+  const res = await fetch(apiUrl("/api/dashboard/delivery-stats"), {
     headers: token ? { Authorization: `Bearer ${token}` } : {},
   });
   if (!res.ok) throw new Error("failed");

@@ -30,6 +30,7 @@ import { useAuth } from "@/lib/auth";
 import { getStoredToken } from "@/lib/auth";
 import { getPaperWidthMm, setPaperWidthMm } from "@/components/print-label";
 import { useQueryClient } from "@tanstack/react-query";
+import { apiUrl } from "@/lib/api-base";
 
 const NAV_ITEMS = [
   { href: "/", label: "لوحة التحكم", icon: LayoutDashboard },
@@ -165,7 +166,7 @@ function ResetDataDialog() {
     setError("");
     try {
       const token = getStoredToken();
-      const res = await fetch("/api/admin/reset", {
+      const res = await fetch(apiUrl("/api/admin/reset"), {
         method: "POST",
         headers: {
           "Content-Type": "application/json",

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { printTafseelOrder } from "@/components/print-label";
 import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiUrl } from "@/lib/api-base";
 
 // ── Types ─────────────────────────────────────────────────────────────────────
 type Measurements = {
@@ -75,13 +76,13 @@ function authHeaders() {
 
 const API = {
   list:   (): Promise<TafseelOrder[]> =>
-    fetch("/api/tafseel", { headers: authHeaders() }).then(r => r.json()),
+    fetch(apiUrl("/api/tafseel"), { headers: authHeaders() }).then(r => r.json()),
   create: (body: object): Promise<TafseelOrder> =>
-    fetch("/api/tafseel", { method: "POST", headers: authHeaders(), body: JSON.stringify(body) }).then(r => r.json()),
+    fetch(apiUrl("/api/tafseel"), { method: "POST", headers: authHeaders(), body: JSON.stringify(body) }).then(r => r.json()),
   update: (id: number, body: object): Promise<TafseelOrder> =>
-    fetch(`/api/tafseel/${id}`, { method: "PATCH", headers: authHeaders(), body: JSON.stringify(body) }).then(r => r.json()),
+    fetch(apiUrl(`/api/tafseel/${id}`), { method: "PATCH", headers: authHeaders(), body: JSON.stringify(body) }).then(r => r.json()),
   remove: (id: number): Promise<void> =>
-    fetch(`/api/tafseel/${id}`, { method: "DELETE", headers: authHeaders() }).then(() => undefined),
+    fetch(apiUrl(`/api/tafseel/${id}`), { method: "DELETE", headers: authHeaders() }).then(() => undefined),
 };
 
 const QUERY_KEY = ["tafseel"];

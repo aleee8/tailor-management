@@ -26,6 +26,7 @@ import { formatOrderAmount } from "@/lib/currency";
 import { formatDateTime } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { toast } from "sonner";
+import { apiUrl } from "@/lib/api-base";
 
 /** LBP is typed unscaled by the user then stored ×1000 — same convention as orders.tsx */
 function toStored(amount: number, currency: "USD" | "LBP"): number {
@@ -36,7 +37,7 @@ function toStored(amount: number, currency: "USD" | "LBP"): number {
 
 async function confirmDelivery(orderId: number, amountCollected: number) {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/confirm-delivery`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/confirm-delivery`), {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -49,7 +50,7 @@ async function confirmDelivery(orderId: number, amountCollected: number) {
 
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/assign`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/assign`), {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",

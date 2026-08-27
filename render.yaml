@@ -1,0 +1,36 @@
+# Render blueprint for the API server. The frontend is not here — it is built
+# and published to GitHub Pages by .github/workflows/deploy-pages.yml.
+#
+# First deploy: Render dashboard -> New -> Blueprint -> pick this repo. The
+# values marked sync:false are not in this file and must be entered in Render's
+# dashboard, because they are secrets.
+services:
+  - type: web
+    name: tailor-shop-api
+    runtime: node
+    plan: free
+    # Corepack lets pnpm run at the version pinned by packageManager/lockfile.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server run build
+    startCommand: node --enable-source-maps artifacts/api-server/dist/index.mjs
+    healthCheckPath: /api/healthz
+    envVars:
+      - key: NODE_VERSION
+        value: "24"
+      - key: NODE_ENV
+        value: production
+      # Render injects PORT; the server reads it and refuses to start without one.
+      - key: DATABASE_URL
+        sync: false
+      - key: ADMIN_PASSWORD
+        sync: false
+      - key: RECEPTION_PASSWORD
+        sync: false
+      - key: WORKER_PASSWORD
+        sync: false
+      - key: DELIVERY_PASSWORD
+        sync: false
+      # Which origins may call this API with credentials. Set to the Pages URL,
+      # e.g. https://aleee8.github.io — without it CORS defaults to allowing
+      # everything, which is not acceptable on a public deployment.
+      - key: FRONTEND_ORIGIN
+        sync: false

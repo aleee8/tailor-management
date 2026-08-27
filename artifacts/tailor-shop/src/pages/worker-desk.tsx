@@ -27,6 +27,7 @@ import { toast } from "sonner";
 import { formatDate, formatDateTime } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { AssignmentHistorySection } from "@/components/assignment-history";
+import { apiUrl } from "@/lib/api-base";
 
 type PriceEdit = { orderId: number; price: string; paidAmount: string; currency: "USD" | "LBP" };
 
@@ -43,7 +44,7 @@ function fromStored(amount: number, currency: "USD" | "LBP"): string {
 
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/assign`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/assign`), {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -56,7 +57,7 @@ async function assignWorker(orderId: number, workerId: number | null) {
 
 async function patchPrice(orderId: number, price: number, paidAmount: number, currency: "USD" | "LBP") {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/price`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/price`), {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",

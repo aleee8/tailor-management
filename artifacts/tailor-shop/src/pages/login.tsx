@@ -5,6 +5,7 @@ import { Scissors, Lock, Loader2, AlertCircle } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { storeToken } from "@/lib/auth";
+import { apiUrl } from "@/lib/api-base";
 
 type AuthUser =
   | { role: "admin" }
@@ -38,7 +39,7 @@ export default function Login() {
     setError(null);
 
     try {
-      const res = await fetch("/api/auth/login", {
+      const res = await fetch(apiUrl("/api/auth/login"), {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         credentials: "include",

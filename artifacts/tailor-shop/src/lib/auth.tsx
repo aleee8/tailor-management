@@ -1,6 +1,7 @@
 import React, { createContext, useContext } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { setAuthTokenGetter } from "@workspace/api-client-react";
+import { apiUrl } from "@/lib/api-base";
 
 const TOKEN_KEY = "tailor_auth_token";
 
@@ -27,7 +28,7 @@ async function fetchMe(): Promise<AuthUser> {
   const token = getStoredToken();
   const headers: Record<string, string> = {};
   if (token) headers["Authorization"] = `Bearer ${token}`;
-  const res = await fetch("/api/auth/me", { headers });
+  const res = await fetch(apiUrl("/api/auth/me"), { headers });
   if (!res.ok) throw new Error("unauthenticated");
   return res.json();
 }
@@ -51,7 +52,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     const token = getStoredToken();
     const headers: Record<string, string> = {};
     if (token) headers["Authorization"] = `Bearer ${token}`;
-    await fetch("/api/auth/logout", { method: "POST", headers }).catch(() => {});
+    await fetch(apiUrl("/api/auth/logout"), { method: "POST", headers }).catch(() => {});
     clearToken();
     queryClient.setQueryData(["auth", "me"], null);
     queryClient.clear();

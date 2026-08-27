@@ -37,7 +37,7 @@ function fromStored(amount: number, currency: "USD" | "LBP"): string {
 
 async function setOutForDelivery(orderId: number, outForDelivery: boolean) {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/delivery`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/delivery`), {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
@@ -81,6 +81,7 @@ import {
 import { toast } from "sonner";
 import { printOrderLabel, printBagLabel } from "@/components/print-label";
 import { AssignmentHistorySection } from "@/components/assignment-history";
+import { apiUrl } from "@/lib/api-base";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "أبيض", "أسود", "رمادي", "بنفسجي", "بيج", "بني", "برتقالي", "وردي"];
 

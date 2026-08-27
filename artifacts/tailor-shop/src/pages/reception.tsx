@@ -30,6 +30,7 @@ import { formatDate } from "@/lib/utils";
 import { STATUS_ARABIC, STATUS_COLORS } from "@/lib/constants";
 import { printBagLabel, printOrderLabel } from "@/components/print-label";
 import { AssignmentHistorySection } from "@/components/assignment-history";
+import { apiUrl } from "@/lib/api-base";
 
 const BAG_COLORS = ["أحمر", "أزرق", "أخضر", "أصفر", "برتقالي", "بنفسجي", "أبيض", "أسود", "رمادي", "بني"];
 
@@ -51,7 +52,7 @@ function fromStored(amount: number, currency: "USD" | "LBP"): string {
 
 async function assignWorker(orderId: number, workerId: number | null) {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/assign`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/assign`), {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ workerId }),
@@ -61,7 +62,7 @@ async function assignWorker(orderId: number, workerId: number | null) {
 
 async function setOutForDelivery(orderId: number, outForDelivery: boolean) {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/delivery`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/delivery`), {
     method: "PATCH",
     headers: { "Content-Type": "application/json", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
     body: JSON.stringify({ outForDelivery }),
@@ -225,7 +226,7 @@ type PriceEdit = { orderId: number; price: string; paidAmount: string; currency:
 
 async function patchPrice(orderId: number, price: number, paidAmount: number, currency: "USD" | "LBP") {
   const token = getStoredToken();
-  const res = await fetch(`/api/orders/${orderId}/price`, {
+  const res = await fetch(apiUrl(`/api/orders/${orderId}/price`), {
     method: "PATCH",
     headers: {
       "Content-Type": "application/json",
