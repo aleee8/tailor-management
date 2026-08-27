@@ -31,7 +31,14 @@ jobs:
           node-version: 24
           cache: pnpm
 
-      - run: pnpm install --frozen-lockfile
+      # pnpm 11 aborts the install when a dependency has an unapproved build
+      # script. esbuild is listed under onlyBuiltDependencies in
+      # pnpm-workspace.yaml but that is not honoured on the runner, so downgrade
+      # the abort to a warning and run the build explicitly afterwards.
+      - run: pnpm install --frozen-lockfile --config.strictDepBuilds=false
+
+      - name: Build native dependencies
+        run: pnpm rebuild esbuild
 
       - name: Build frontend
         env:
