@@ -10,7 +10,12 @@ services:
     runtime: node
     plan: free
     # Corepack lets pnpm run at the version pinned by packageManager/lockfile.
-    buildCommand: corepack enable && pnpm install --frozen-lockfile && pnpm --filter @workspace/api-server run build
+    # --config.strictDepBuilds=false: pnpm 11 aborts the install when a
+    # dependency has an unapproved build script (esbuild trips it here), and
+    # onlyBuiltDependencies in pnpm-workspace.yaml is not honoured on CI
+    # machines. Rebuild esbuild explicitly afterwards — build.mjs bundles the
+    # server with it, so its native binary must be linked.
+    buildCommand: corepack enable && pnpm install --frozen-lockfile --config.strictDepBuilds=false && pnpm rebuild esbuild && pnpm --filter @workspace/api-server run build
     startCommand: node --enable-source-maps artifacts/api-server/dist/index.mjs
     healthCheckPath: /api/healthz
     envVars:
